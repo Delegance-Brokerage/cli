@@ -7,7 +7,8 @@
 import { Command } from 'commander';
 import ora from 'ora';
 import inquirer from 'inquirer';
-import { getClient, failWith } from '../utils/client';
+import { getClient, failWith, failUsage } from '../utils/client';
+import { canPrompt } from '../utils/prompt-guard';
 import { success, error, info, warn, table, json, header, formatDate } from '../utils/output';
 import { cliInvocation } from '../utils/invocation';
 import { coverageName } from '../utils/coverage-names';
@@ -40,6 +41,12 @@ export function createCOICommand(): Command {
       let {state} = options;
       let {zip} = options;
       let certificateType = options.type;
+
+      // No one to ask: name the flags instead of hanging on a prompt.
+      if ((options.interactive || !holderName || policyIds.length === 0) && !canPrompt()) {
+        const missing = [...(policyIds.length === 0 ? ['--policies'] : []), ...(!holderName ? ['--holder-name'] : [])];
+        failUsage(`No terminal to ask in. Pass ${missing.join(' and ') || 'the certificate details as flags'}.`, missing, `List policy ids with "${cliInvocation()} policy list --json".`);
+      }
 
       // Interactive mode
       if (options.interactive || !holderName || policyIds.length === 0) {
@@ -99,7 +106,7 @@ export function createCOICommand(): Command {
             default: zip
           },
           {
-            type: 'list',
+            type: 'select',
             name: 'certificateType',
             message: 'Certificate type:',
             choices: [

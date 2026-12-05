@@ -7,7 +7,8 @@
 import { Command } from 'commander';
 import inquirer from 'inquirer';
 import { getConfig, setConfig, getApiKey, getBaseUrl, clearCredentials } from '../utils/config';
-import { success, error, info, warn, header, keyValue } from '../utils/output';
+import { success, error, info, warn, header, keyValue, json } from '../utils/output';
+import { isJsonMode } from '../utils/envelope';
 import { cliInvocation } from '../utils/invocation';
 
 export function createConfigCommand(): Command {
@@ -25,13 +26,14 @@ export function createConfigCommand(): Command {
       const apiKey = getApiKey();
       const baseUrl = getBaseUrl();
 
-      if (options.json) {
-        console.log(JSON.stringify({
+      if (options.json || isJsonMode()) {
+        // json(): the one envelope. A raw print here made two documents.
+        json({
           baseUrl,
           defaultCompany: currentConfig.get('defaultCompany'),
           hasApiKey: !!apiKey,
           apiKeyPrefix: apiKey ? apiKey.substring(0, 12) + '...' : null
-        }, null, 2));
+        });
       } else {
         header('Current Configuration');
         console.log();
@@ -69,7 +71,11 @@ export function createConfigCommand(): Command {
     .action((key: string) => {
       const currentConfig = getConfig();
       const value = currentConfig.get(key);
-      
+
+      if (isJsonMode()) {
+        json({ key, value: value ?? null });
+        return;
+      }
       if (value === undefined) {
         info(`${key} is not set`);
       } else {
@@ -88,6 +94,7 @@ export function createConfigCommand(): Command {
           {
             type: 'confirm',
             name: 'confirm',
+            flag: '--force',
             message: 'This will reset all configuration. Continue?',
             default: false
           }

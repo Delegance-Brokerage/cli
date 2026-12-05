@@ -5,20 +5,33 @@
 import chalk from 'chalk';
 import Table from 'cli-table3';
 import figures from 'figures';
+import { EXIT, emitOk, isJsonMode, noteMessage, recordError } from './envelope';
 
 export type OutputFormat = 'table' | 'json' | 'yaml';
+
+/**
+ * A line for a person. Under --json it goes to stderr, so stdout carries only
+ * the one JSON envelope (utils/envelope.ts).
+ */
+function human(...parts: unknown[]): void {
+  if (isJsonMode()) console.error(...parts);
+  else console.log(...parts);
+}
 
 /**
  * Print a success message
  */
 export function success(message: string): void {
-  console.log(chalk.green(`${figures.tick} ${message}`));
+  noteMessage(message);
+  human(chalk.green(`${figures.tick} ${message}`));
 }
 
 /**
- * Print an error message
+ * Print an error message. Under --json the first one also becomes the error
+ * envelope's message, unless a more specific failure was recorded.
  */
 export function error(message: string, details?: string): void {
+  recordError({ code: 'error', message: details ? `${message}: ${details}` : message, exitCode: EXIT.error }, false);
   console.error(chalk.red(`${figures.cross} ${message}`));
   if (details) {
     console.error(chalk.gray(`  ${details}`));
@@ -29,14 +42,22 @@ export function error(message: string, details?: string): void {
  * Print a warning message
  */
 export function warn(message: string): void {
-  console.log(chalk.yellow(`${figures.warning} ${message}`));
+  noteMessage(message);
+  human(chalk.yellow(`${figures.warning} ${message}`));
+}
+
+/** A plain line, no icon. An empty call prints a blank line. */
+export function line(message = ''): void {
+  if (message) noteMessage(message);
+  human(message);
 }
 
 /**
  * Print an info message
  */
 export function info(message: string): void {
-  console.log(chalk.blue(`${figures.info} ${message}`));
+  noteMessage(message);
+  human(chalk.blue(`${figures.info} ${message}`));
 }
 
 /**
@@ -44,7 +65,7 @@ export function info(message: string): void {
  */
 export function debug(message: string): void {
   if (process.env.DEBUG || process.env.VERBOSE) {
-    console.log(chalk.gray(`${figures.pointer} ${message}`));
+    human(chalk.gray(`${figures.pointer} ${message}`));
   }
 }
 
@@ -52,9 +73,9 @@ export function debug(message: string): void {
  * Print a header
  */
 export function header(text: string): void {
-  console.log();
-  console.log(chalk.bold.cyan(text));
-  console.log(chalk.gray('─'.repeat(text.length)));
+  human();
+  human(chalk.bold.cyan(text));
+  human(chalk.gray('─'.repeat(text.length)));
 }
 
 /**
@@ -64,7 +85,7 @@ export function header(text: string): void {
 export function keyValue(keyOrData: string | Record<string, unknown>, value?: unknown): void {
   if (typeof keyOrData === 'string') {
     // Single key-value call
-    console.log(`  ${chalk.gray(keyOrData.padEnd(15))}  ${formatValue(value)}`);
+    human(`  ${chalk.gray(keyOrData.padEnd(15))}  ${formatValue(value)}`);
   } else {
     // Object format
     const data = keyOrData;
@@ -72,7 +93,7 @@ export function keyValue(keyOrData: string | Record<string, unknown>, value?: un
     
     for (const [key, val] of Object.entries(data)) {
       const paddedKey = key.padEnd(maxKeyLength);
-      console.log(`  ${chalk.gray(paddedKey)}  ${formatValue(val)}`);
+      human(`  ${chalk.gray(paddedKey)}  ${formatValue(val)}`);
     }
   }
 }
@@ -131,7 +152,7 @@ export function table(
   options: { compact?: boolean } = {}
 ): void {
   if (options.compact) {
-    console.log(renderCompactTable(headers, rows));
+    human(renderCompactTable(headers, rows));
     return;
   }
   const tbl = new Table({
@@ -145,13 +166,18 @@ export function table(
     tbl.push(row.map(cell => formatValue(cell)));
   }
 
-  console.log(tbl.toString());
+  human(tbl.toString());
 }
 
 /**
  * Print data as JSON
  */
 export function json(data: unknown): void {
+  // Inside a --json command: the envelope, printed once.
+  if (isJsonMode()) {
+    emitOk(data);
+    return;
+  }
   console.log(JSON.stringify(data, null, 2));
 }
 

@@ -94,8 +94,9 @@ export function createCompanyCommand(): Command {
             validate: (input: string) => input.length > 0 || 'Industry is required'
           },
           {
-            type: 'list',
+            type: 'select',
             name: 'companySize',
+            flag: '--size',
             message: 'Company size:',
             choices: ['1', '2-10', '11-25', '26-50', '51-100', '100-499', '500+'],
             default: options.size

@@ -38,10 +38,12 @@ export interface RotateResult {
  * Scopes the server accepts. `appetite:read`, `mcp:*` and `claims:write` are
  * opt-in and never implied. `claims:write` can be created only while signed
  * in to the portal; an API-key call that asks for it gets a 403.
+ * `licensing:read` and `licensing:write` reach the licensing partner API
+ * (client.licensing); `admin` does not stand in for them.
  */
-export type ApiKeyScope = 'read' | 'write' | 'admin' | 'appetite:read' | 'mcp:read' | 'mcp:orin' | 'claims:write';
+export type ApiKeyScope = 'read' | 'write' | 'admin' | 'appetite:read' | 'mcp:read' | 'mcp:orin' | 'claims:write' | 'licensing:read' | 'licensing:write';
 
-export const API_KEY_SCOPES: readonly ApiKeyScope[] = ['read', 'write', 'admin', 'appetite:read', 'mcp:read', 'mcp:orin', 'claims:write'];
+export const API_KEY_SCOPES: readonly ApiKeyScope[] = ['read', 'write', 'admin', 'appetite:read', 'mcp:read', 'mcp:orin', 'claims:write', 'licensing:read', 'licensing:write'];
 
 export interface CreateApiKeyInput {
   name: string;
@@ -95,6 +97,18 @@ interface RotateApiKeyResponse {
   success: boolean;
   data: RotateResult;
   traceId: string;
+}
+
+/**
+ * One path segment for a key id. encodeURIComponent covers `/`, `?` and `#`
+ * like the sibling modules; it leaves `.` alone, and fetch() resolves a bare
+ * `.` or `..` segment, so those (and an empty id) are refused.
+ */
+function keyIdSegment(keyId: string): string {
+  if (typeof keyId !== 'string' || keyId === '' || keyId === '.' || keyId === '..') {
+    throw new ValidationError('keyId must be a non-empty API key id');
+  }
+  return encodeURIComponent(keyId);
 }
 
 // ============================================
@@ -198,7 +212,7 @@ export class ApiKeysModule {
   async revoke(keyId: string): Promise<void> {
     await this.http.request<RevokeApiKeyResponse>({
       method: 'DELETE',
-      path: `/api/v1/api-keys/${keyId}`,
+      path: `/api/v1/api-keys/${keyIdSegment(keyId)}`,
     });
   }
 
@@ -226,7 +240,7 @@ export class ApiKeysModule {
   ): Promise<RotateResult> {
     const requestOptions: Parameters<HttpClient['request']>[0] = {
       method: 'POST',
-      path: `/api/v1/api-keys/${keyId}/rotate`,
+      path: `/api/v1/api-keys/${keyIdSegment(keyId)}/rotate`,
       body: { gracePeriodHours: options.gracePeriodHours },
     };
 

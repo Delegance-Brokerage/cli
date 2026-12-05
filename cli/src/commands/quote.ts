@@ -10,6 +10,7 @@ import inquirer from 'inquirer';
 import { NotImplementedError } from '@delegance/sdk';
 import { getClient, failWith, PORTAL_URL } from '../utils/client';
 import { addInstantQuoteCommands } from './instant-quote';
+import { addKeylessQuoteCommands } from './keyless-quote';
 import { success, error, info, warn, table, json, header, keyValue, formatDate } from '../utils/output';
 import { cliInvocation } from '../utils/invocation';
 
@@ -95,6 +96,7 @@ export function createQuoteCommand(): Command {
           {
             type: 'checkbox',
             name: 'selectedCarriers',
+            flag: '--carriers',
             message: 'Select carriers to quote:',
             choices: availableCarriers.map(c => ({
               name: `${c.name} (avg ${Math.round(c.averageQuoteTimeSeconds / 60)} min)`,
@@ -325,6 +327,7 @@ export function createQuoteCommand(): Command {
     });
 
   addInstantQuoteCommands(quote);
+  addKeylessQuoteCommands(quote);
 
   return quote;
 }

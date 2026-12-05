@@ -1,13 +1,13 @@
 /**
  * Instant quotes from the terminal:
  *
- *   quote start  --coverage gl,wc [--answers file.json] [--demo] [--no-wait] [--replace]
+ *   quote start  --coverage gl,wc [--answers file.json] [--demo [--scripted]] [--no-wait] [--replace]
  *   quote status <submissionId> [--wait]
  *
  * `start` asks the carriers' questions (or reads them from --answers), files
  * them, then waits for premiums and prints a table sorted cheapest bindable
- * first. `--demo` walks the same flow on canned bakery data and never calls
- * the server.
+ * first. `--demo` walks the same flow on canned sample businesses and never
+ * calls the server.
  */
 
 import { Command } from 'commander';
@@ -18,9 +18,13 @@ import inquirer from 'inquirer';
 import ora from 'ora';
 import { DeleganceError, invalidAnswersDetails } from '@delegance/sdk';
 import type { BrokerHandoffResult, InstantQuestion, InstantQuoteStatus, InvalidAnswer } from '@delegance/sdk';
-import { getClient, failWith } from '../utils/client';
+import { getClient, failWith, failUsage } from '../utils/client';
+import { printErrorTail } from '../utils/render-error';
+import { getApiKey } from '../utils/config';
+import { addKeylessStartOptions, runKeylessStart, runKeylessStatus, runKeylessSubmit, useKeylessFor } from './keyless-quote';
 import { error, info, json, table, warn, formatCurrency, formatDateOnly } from '../utils/output';
 import { cliCommand, cliInvocation } from '../utils/invocation';
+import { isRejectedKeyError, noteRejectedKeyFallback } from '../utils/rejected-key';
 import { coverageName, coverageNames } from '../utils/coverage-names';
 import {
   bestPerCoverage,
@@ -40,15 +44,34 @@ import {
   refusedStatementLines,
   rowStatusWord,
   sortQuoteRows,
+  startsYes,
   stillWaiting,
+  yesNoWord,
   summarizeStatus,
   declineNote,
   formatOptionList,
   validateAnswers,
+  partTableRows,
 } from '../commerce/questions';
 import type { QuoteRow } from '../commerce/questions';
 import { wcMarketLines } from '../commerce/wc-market';
-import { DEMO_BUSINESS, DEMO_QUESTIONS, DEMO_SHORT_LABELS, DEMO_STATUS } from '../commerce/demo';
+import {
+  KEEP_CHANGE_HINT,
+  KEEP_CHANGE_STATES,
+  YES_NO_HINT,
+  YES_NO_STATES,
+  registerTogglePrompt,
+} from '../utils/toggle-prompt';
+import {
+  DEMO_PICKER_CHOICES,
+  DEMO_QUESTIONS,
+  DEMO_SCRIPTS,
+  DEMO_SHORT_LABELS,
+  SCRIPTED_PICK,
+  demoScenario,
+  pickerKeys,
+} from '../commerce/demo';
+import { createScriptedPrompt } from '../utils/scripted-prompt';
 
 /**
  * A 409 from the active-request guard says what is already with carriers and
@@ -192,7 +215,30 @@ export interface AskStats {
 }
 
 /** One prompt for a question no source answered (or whose value the insured rejected). */
-async function askOne(q: InstantQuestion, answers: Record<string, unknown>, fallback?: unknown): Promise<void> {
+/** How askQuestions prompts: inquirer by default; the scripted demo passes its own. */
+export type PromptFn = (questions: Record<string, unknown>[]) => Promise<Record<string, any>>;
+
+export interface AskOptions {
+  /** Shows each screen through this instead of inquirer.prompt. */
+  prompt?: PromptFn;
+  /** Replaces inquirer's "?" before every question (the demo passes DEMO). */
+  prefix?: string;
+}
+
+function asker(opts: AskOptions): PromptFn {
+  const prompt: PromptFn = opts.prompt ?? ((qs) => inquirer.prompt(qs as any) as Promise<Record<string, any>>);
+  // Inquirer 10+ reads the prefix from `theme.prefix` and ignores the old
+  // question field, so both are set; the toggle prompt reads either.
+  return opts.prefix
+    ? (qs) => prompt(qs.map((q) => ({
+      prefix: opts.prefix,
+      ...q,
+      theme: { prefix: opts.prefix, ...(q.theme as Record<string, unknown> | undefined) },
+    })))
+    : prompt;
+}
+
+async function askOne(q: InstantQuestion, answers: Record<string, unknown>, ask: PromptFn, fallback?: unknown): Promise<void> {
   const required = isRequired(q, answers);
   const label = `${q.label}${required ? '' : chalk.dim(' (optional)')}`;
   let prompt: Record<string, unknown>;
@@ -202,15 +248,15 @@ async function askOne(q: InstantQuestion, answers: Record<string, unknown>, fall
     const carriers = ((q.statement as { carriers?: unknown }).carriers as string[] | undefined) ?? [];
     console.log(`\n${chalk.bold(carriers.length ? `Statement from ${carriers.join(', ')}` : 'Carrier statement')}\n${q.label}\n`);
     prompt = {
-      type: 'list',
+      type: 'select',
       name: 'v',
       message: `Do you accept this statement?${carriers.length ? ` ${chalk.dim(`(No removes ${carriers.join(', ')} from this quote)`)}` : ''}`,
       choices: [{ name: 'Yes, I accept', value: 'yes' }, { name: 'No', value: 'no' }],
     };
   } else if (q.type === 'yes_no') {
-    prompt = { type: 'list', name: 'v', message: label, choices: [{ name: 'Yes', value: 'yes' }, { name: 'No', value: 'no' }], default: fallback };
+    prompt = { type: 'select', name: 'v', message: label, choices: [{ name: 'Yes', value: 'yes' }, { name: 'No', value: 'no' }], default: fallback };
   } else if (q.type === 'select' && q.options?.length) {
-    prompt = { type: 'list', name: 'v', message: label, choices: q.options.map((o) => ({ name: o.label, value: o.value })), default: fallback };
+    prompt = { type: 'select', name: 'v', message: label, choices: q.options.map((o) => ({ name: o.label, value: o.value })), default: fallback };
   } else {
     prompt = {
       type: 'input',
@@ -224,24 +270,29 @@ async function askOne(q: InstantQuestion, answers: Record<string, unknown>, fall
       },
     };
   }
-  const { v } = await inquirer.prompt([prompt as any]);
+  const { v } = await ask([prompt]);
   const c = coerceAnswer(q, v);
   if (c.ok && c.value !== undefined) answers[q.id] = c.value;
 }
 
 /**
  * Ask the carriers' questions in as few screens as possible:
- *   1. one confirm screen for every value a source already holds,
- *   2. one checklist for the required yes/no questions ("check what is true"),
+ *   1. one keep/change screen for every value a source already holds,
+ *   2. one Yes/No screen for the yes/no questions, each row starting at its
+ *      known answer or No, where space flips a row,
  *   3. one prompt each for the remaining required questions.
  * Rounds repeat while answers reveal new showIf follow-ups. A suggestion
- * enters the answers only after the insured leaves it checked.
+ * enters the answers only after the insured leaves it at keep (or at its
+ * starting Yes/No).
  */
 export async function askQuestions(
   questions: InstantQuestion[],
   // Filled in place, so a caller that is interrupted still holds what was answered.
   answers: Record<string, unknown> = {},
+  opts: AskOptions = {},
 ): Promise<{ answers: Record<string, unknown>; stats: AskStats }> {
+  registerTogglePrompt();
+  const ask = asker(opts);
   const handled = new Set<string>();
   const stats: AskStats = { asked: 0, checklist: 0, prefilled: 0, suggestedConfirmed: 0, suggestedChanged: 0 };
   for (;;) {
@@ -249,19 +300,22 @@ export async function askQuestions(
     if (round.confirm.length + round.checklist.length + round.ask.length === 0) break;
 
     if (round.confirm.length) {
-      const { keep } = await inquirer.prompt([
+      const { change } = await ask([
         {
-          type: 'checkbox',
-          name: 'keep',
-          message: 'We already have these answers. Uncheck any that are wrong, then press Enter:',
+          type: 'toggle',
+          name: 'change',
+          message: 'We already have these answers.',
+          hint: KEEP_CHANGE_HINT,
+          states: KEEP_CHANGE_STATES,
           pageSize: 20,
           choices: round.confirm.map((q) => {
             const k = knownValue(q)!;
-            return { name: `${q.label}: ${chalk.bold(formatKnown(q, k.value))} ${chalk.dim(`(${k.source})`)}`, value: q.id, checked: true };
+            return { name: `${q.label}: ${chalk.bold(formatKnown(q, k.value))} ${chalk.dim(`(${k.source})`)}`, value: q.id, checked: false };
           }),
-        } as any,
+        },
       ]);
-      const kept = new Set<string>(keep);
+      const changed = new Set<string>(change);
+      const kept = new Set(round.confirm.map((q) => q.id).filter((id) => !changed.has(id)));
       for (const q of round.confirm) {
         handled.add(q.id);
         const k = knownValue(q)!;
@@ -274,38 +328,47 @@ export async function askQuestions(
           // Rejected, or the stored value does not fit the question: ask it.
           if (k.kind === 'suggested') stats.suggestedChanged += 1;
           stats.asked += 1;
-          await askOne(q, answers);
+          await askOne(q, answers, ask);
         }
       }
     }
 
     if (round.checklist.length) {
-      const { yes } = await inquirer.prompt([
+      const { yes } = await ask([
         {
-          type: 'checkbox',
+          type: 'toggle',
           name: 'yes',
-          message: `Check every statement that is TRUE for your business (${round.checklist.length}). Unchecked means No:`,
+          message: 'Your answers.',
+          hint: YES_NO_HINT,
+          states: YES_NO_STATES,
           pageSize: 20,
-          choices: round.checklist.map((q) => ({ name: q.label, value: q.id })),
-        } as any,
+          choices: round.checklist.map((q) => {
+            const k = knownValue(q);
+            // A suggestion still needs checking, so it names where it came from.
+            const source = k?.kind === 'suggested' ? ` ${chalk.dim(`(${k.source})`)}` : '';
+            return { name: `${q.label}${source}`, value: q.id, checked: startsYes(q) };
+          }),
+        },
       ]);
       const yn = checklistAnswers(round.checklist, yes);
-      const yesCount = Object.values(yn).filter((v) => v === 'yes').length;
-      const { ok } = await inquirer.prompt([
-        { type: 'confirm', name: 'ok', message: `Yes to ${yesCount}, No to ${round.checklist.length - yesCount}. Correct?`, default: true } as any,
-      ]);
-      if (ok) {
-        Object.assign(answers, yn);
-        round.checklist.forEach((q) => handled.add(q.id));
-        stats.checklist += round.checklist.length;
+      Object.assign(answers, yn);
+      for (const q of round.checklist) {
+        handled.add(q.id);
+        const k = knownValue(q);
+        const unchanged = k !== null && yesNoWord(k.value) === yn[q.id];
+        if (unchanged && k.kind === 'prefill') stats.prefilled += 1;
+        else if (unchanged) stats.suggestedConfirmed += 1;
+        else {
+          if (k?.kind === 'suggested') stats.suggestedChanged += 1;
+          stats.checklist += 1;
+        }
       }
-      // Not confirmed: the same checklist comes back next round.
     }
 
     for (const q of round.ask) {
       handled.add(q.id);
       stats.asked += 1;
-      await askOne(q, answers);
+      await askOne(q, answers, ask);
     }
   }
   return { answers, stats };
@@ -555,6 +618,37 @@ export function demoClosingLines(best: QuoteRow[]): string[] {
 }
 
 /**
+ * The offer the demo marks as recommended, one per coverage: the best price
+ * you can bind online, else the cheapest price. Exported for tests.
+ */
+export function recommendedRows(rows: QuoteRow[]): QuoteRow[] {
+  const picked = new Map<string, QuoteRow>();
+  // Rows arrive sorted bindable first, then cheapest first.
+  for (const r of rows) {
+    const key = coverageName(r.coverage);
+    if (!picked.has(key) && r.premium !== null && !r.withheld && quoteStatusWord(r.status) === 'Quoted') picked.set(key, r);
+  }
+  return [...picked.values()];
+}
+
+/** The line under the demo table that says why the starred offer is recommended. Exported for tests. */
+export function recommendedLine(r: QuoteRow): string {
+  const why = r.bindable ? 'the lowest price you can bind online' : 'the lowest price; a Delegance broker binds it';
+  return `★ Recommended: ${r.carrier}, ${coverageName(r.coverage)} at ${formatCurrency(r.premium)}/yr, ${why}.`;
+}
+
+/** What binding the recommended offer looks like, without sending anything. Exported for tests. */
+export function demoBindPreviewLines(r: QuoteRow): string[] {
+  return [
+    'DEMO bind request preview (nothing is sent):',
+    `  Bind requested: ${r.carrier} ${coverageName(r.coverage)} at ${formatCurrency(r.premium)}/yr`,
+    '  Bind request   DEMO-BIND-1',
+    '  Status         With a broker',
+    '  A licensed Delegance broker finalizes the bind and emails you the policy.',
+  ];
+}
+
+/**
  * Print the results (spec visual treatment): the cheapest bindable offer per
  * coverage, then every offer grouped by coverage, then what to run next.
  * Prices are never compared across coverages.
@@ -574,6 +668,8 @@ export function printQuoteTable(status: InstantQuoteStatus, opts: { demo?: boole
   }
   const best = bestPerCoverage(rows);
   const bestIds = new Set(best.map((r) => r.opportunityId));
+  const recommended = opts.demo ? recommendedRows(rows) : [];
+  const recommendedIds = new Set(recommended.map((r) => r.opportunityId));
   const {effectiveDate} = (status as InstantQuoteStatus & { effectiveDate?: string | null });
   console.log();
   if (effectiveDate && opts.showStartDate !== false) {
@@ -591,7 +687,7 @@ export function printQuoteTable(status: InstantQuoteStatus, opts: { demo?: boole
     ['Carrier', 'Coverage', 'Premium/yr', 'Limits', 'Deductible', 'Status', 'Offer'],
     rows.map((r) => {
       const cells = [
-        r.carrier,
+        recommendedIds.has(r.opportunityId) ? `★ ${r.carrier}` : r.carrier,
         coverageName(r.coverage),
         premiumText(r.premium),
         r.limits ?? '-',
@@ -603,6 +699,13 @@ export function printQuoteTable(status: InstantQuoteStatus, opts: { demo?: boole
     }),
     { compact: true },
   );
+  recommended.forEach((r) => console.log(chalk.cyan(recommendedLine(r))));
+  // A multi-part quote (management liability) also shows each part's terms.
+  for (const r of rows.filter((row) => row.parts.length > 0)) {
+    console.log();
+    console.log(`${r.carrier}, ${coverageName(r.coverage)} by part:`);
+    table(['Part', 'Limit', 'Retention', 'Premium/yr'], partTableRows(r), { compact: true });
+  }
   const reasons = rows.filter((r) => r.message);
   if (reasons.length) {
     console.log();
@@ -621,6 +724,13 @@ export function printQuoteTable(status: InstantQuoteStatus, opts: { demo?: boole
   if (opts.demo) {
     const [next, notice, signup, tip] = demoClosingLines(best);
     console.log(chalk.green(next));
+    if (recommended[0]) {
+      const [head, ...rest] = demoBindPreviewLines(recommended[0]);
+      console.log();
+      console.log(chalk.yellow.bold(head));
+      rest.forEach((l) => console.log(l));
+      console.log();
+    }
     console.log(chalk.yellow(notice));
     console.log(chalk.yellow(signup));
     console.log(chalk.dim(tip));
@@ -630,9 +740,13 @@ export function printQuoteTable(status: InstantQuoteStatus, opts: { demo?: boole
 }
 
 /** The sample answers a non-interactive demo assumed, plus the start date. Exported for tests. */
-export function demoAnswerLines(answers: Record<string, unknown>, effectiveDate: string | null): string[] {
+export function demoAnswerLines(
+  answers: Record<string, unknown>,
+  effectiveDate: string | null,
+  questions: InstantQuestion[] = DEMO_QUESTIONS,
+): string[] {
   const pairs: [string, string][] = [];
-  for (const q of DEMO_QUESTIONS) {
+  for (const q of questions) {
     // eslint-disable-next-line no-continue -- only what the demo actually assumed
     if (answers[q.id] === undefined) continue;
     const v = answers[q.id];
@@ -644,10 +758,65 @@ export function demoAnswerLines(answers: Record<string, unknown>, effectiveDate:
   return ['Sample answers (a real quote asks you these):', ...pairs.map(([k, v]) => `  ${k.padEnd(w)}   ${v}`)];
 }
 
-/** The `--demo` walkthrough on canned bakery data. Exported for tests. */
-export async function runDemo(asJson: boolean, answersFile?: string): Promise<void> {
+/** The word every demo screen carries in place of inquirer's "?". */
+export const DEMO_PREFIX = chalk.yellow.bold('DEMO');
+
+/** One line per carrier as it answers, for the demo's "asking carriers" view. Exported for tests. */
+export function demoProgressLine(q: InstantQuoteStatus['carrierQuotes'][number]): string {
+  const [row] = sortQuoteRows([q]);
+  const word = quoteStatusWord(row.status);
+  const name = row.carrier.padEnd(10);
+  if (row.premium !== null) return `${chalk.green('✔')} ${name} ${word} ${coverageName(row.coverage)}, ${formatCurrency(row.premium)}/yr`;
+  if (word === 'Declined') return `${chalk.red('✖')} ${name} Declined`;
+  return `${chalk.yellow('●')} ${name} ${word}`;
+}
+
+export interface DemoOptions {
+  /** Play the demo hands-free with fixed answers, for a screen recording. */
+  scripted?: boolean;
+  /** Pause between scripted keys, in ms. */
+  pauseMs?: number;
+}
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+
+/**
+ * The `--demo` walkthrough on canned data. `--coverage` picks the sample (gl,
+ * bop, wc, cyber, ml or one ML part); with no `--coverage` an interactive demo
+ * asks which coverage to show, and a demo with no terminal shows the bakery
+ * GL + WC quote. `scripted` plays the same screens with fixed keys. Exported
+ * for tests.
+ */
+export async function runDemo(
+  asJson: boolean,
+  answersFile?: string,
+  coverageFlag?: string,
+  demoOpts: DemoOptions = {},
+): Promise<void> {
+  const interactive = isInteractive();
+  const scripted = !!demoOpts.scripted && !asJson && !answersFile;
+  const pauseMs = demoOpts.pauseMs ?? 380;
+  const script = scripted ? createScriptedPrompt({ pauseMs }) : null;
+  // A live demo paces itself like a real quote; a demo with no one watching does not wait.
+  const paced = scripted || (interactive && !asJson);
+
+  let coverage = coverageFlag;
+  if (coverage === undefined && !asJson && !answersFile && (scripted || interactive)) {
+    script?.queue([pickerKeys(SCRIPTED_PICK)]);
+    const ask = asker({ prompt: script?.prompt, prefix: DEMO_PREFIX });
+    const { pick } = await ask([{
+      type: 'select',
+      name: 'pick',
+      message: 'Which coverage should the demo quote?',
+      choices: DEMO_PICKER_CHOICES,
+    }]);
+    coverage = String(pick);
+  }
+  const scenario = demoScenario(parseCoverages(String(coverage ?? '')));
+  const { questions, status } = scenario;
+  const say = asJson ? console.error : console.log;
   // stderr in --json mode so stdout stays parseable.
-  (asJson ? console.error : console.log)(chalk.yellow(`DEMO quote for ${DEMO_BUSINESS}. Nothing leaves this machine.`));
+  say(chalk.yellow(`DEMO quote for ${scenario.business}. Nothing leaves this machine.`));
   let printedStart = false;
   if (answersFile) {
     let provided: Record<string, unknown>;
@@ -657,52 +826,71 @@ export async function runDemo(asJson: boolean, answersFile?: string): Promise<vo
       error(`Could not read ${answersFile}: ${(e as Error).message}`);
       process.exit(1);
     }
-    const { problems } = validateAnswers(DEMO_QUESTIONS, provided);
+    const { problems } = validateAnswers(questions, provided);
     if (problems.length) {
       problems.forEach((p) => error(p));
       process.exit(1);
     }
+  } else if (script) {
+    script.queue(DEMO_SCRIPTS[scenario.kind]);
+    await askQuestions(questions, {}, { prompt: script.prompt, prefix: DEMO_PREFIX });
   } else {
-    const mode = answerMode({ demo: true, hasAnswersFile: false, json: asJson, isTTY: isInteractive() });
-    if (mode === 'prompt') await askQuestions(DEMO_QUESTIONS);
+    const mode = answerMode({ demo: true, hasAnswersFile: false, json: asJson, isTTY: interactive });
+    if (mode === 'prompt') await askQuestions(questions, {}, { prefix: DEMO_PREFIX });
     else {
-      const assumed = suggestedAnswers(DEMO_QUESTIONS);
+      const assumed = suggestedAnswers(questions);
       if (!asJson) {
-        demoAnswerLines(assumed, DEMO_STATUS.effectiveDate).forEach((l) => console.log(l));
+        demoAnswerLines(assumed, status.effectiveDate, questions).forEach((l) => console.log(l));
         printedStart = true;
       }
     }
   }
-  // Without a terminal ora would print a stray "- Asking..." line; only the result line matters there.
-  const spinner = asJson ? null : ora('Asking carriers (demo)...');
-  if (spinner && process.stderr.isTTY) spinner.start();
-  await new Promise((resolve) => setTimeout(resolve, asJson ? 0 : 1200));
-  spinner?.succeed('4 carriers answered (demo)');
-  if (asJson) json({ demo: true, ...DEMO_STATUS });
-  else printQuoteTable(DEMO_STATUS, { demo: true, showStartDate: !printedStart });
+  if (asJson) {
+    json({ demo: true, ...status });
+    return;
+  }
+  // One line per carrier as it answers. Only a live demo shows the spinner and waits.
+  console.log();
+  console.log(chalk.bold(`Asking ${status.carrierQuotes.length} carriers (DEMO)...`));
+  for (const [i, q] of status.carrierQuotes.entries()) {
+    const spinner = paced && process.stderr.isTTY ? ora(`${q.carrierName}: pricing...`).start() : null;
+    // A recording's pace follows its key pause, so a test can run it at zero.
+    const wait = (scripted ? pauseMs : 375) * (i === 0 ? 2.4 : 1.5);
+    // eslint-disable-next-line no-await-in-loop -- carriers answer one after another, on screen
+    if (paced) await sleep(wait);
+    spinner?.stop();
+    console.log(`  ${demoProgressLine(q)}`);
+  }
+  printQuoteTable(status, { demo: true, showStartDate: !printedStart });
 }
 
 export function addInstantQuoteCommands(quote: Command): void {
-  quote
+  addKeylessStartOptions(quote
     .command('start')
-    .description('Get instant quotes from real carriers: answers the questions, files them, waits for premiums')
-    .option('-c, --coverage <list>', 'Coverages, comma-separated: gl, wc, bop, cyber, pl (E&O), auto, property, umbrella', 'gl')
+    .description('Get instant quotes from real carriers: answers the questions, files them, waits for premiums. No API key needed'))
+    .option('-c, --coverage <list>', 'Coverages, comma-separated: gl, wc, bop, cyber, pl (E&O), auto, property, umbrella, ml (management liability: D&O, EPL, fiduciary, crime) or one part: dno, epl, fiduciary, crime', 'gl')
     .option('-a, --answers <file>', 'JSON file of answers keyed by question id (skips the prompts)')
-    .option('--demo', 'Walk the flow on sample data; nothing is sent anywhere')
+    .option('--demo', 'Walk the flow on sample data; nothing is sent anywhere. With no --coverage, asks which coverage to show')
+    .option('--scripted', 'With --demo: play the demo hands-free with fixed answers, for a screen recording')
     .option('--no-wait', 'File the quote and exit; check later with "quote status"')
     .option('--timeout <minutes>', 'How long to wait for premiums', '10')
     .option('--replace', 'Close the request already with carriers for this coverage and re-quote')
     .option('--json', 'Output as JSON')
-    .action(async (options) => {
+    .action(async (options, cmd: Command) => {
       if (options.demo) {
-        await runDemo(!!options.json, options.answers);
+        // --coverage left at its default means "not given": the demo offers a picker.
+        const given = cmd.getOptionValueSource('coverage') !== 'default';
+        await runDemo(!!options.json, options.answers, given ? options.coverage : undefined, { scripted: !!options.scripted });
+        return;
+      }
+      if (options.scripted) failUsage('--scripted works only with --demo', ['--demo']);
+      // Quotes are free: with no API key, the keyless tier quotes the same carriers.
+      if (!getApiKey()) {
+        await runKeylessStart(options);
         return;
       }
       const coverages = parseCoverages(String(options.coverage));
-      if (coverages.length === 0) {
-        error('Name at least one coverage with --coverage');
-        process.exit(1);
-      }
+      if (coverages.length === 0) failUsage('Name at least one coverage with --coverage', ['--coverage']);
       const client = getClient();
 
       const spinner = ora('Checking which carriers can quote...').start();
@@ -712,7 +900,18 @@ export function addInstantQuoteCommands(quote: Command): void {
         spinner.succeed(
           `${session.eligibleCarriers.length} carrier(s) can quote: ${session.eligibleCarriers.map((c) => c.name).join(', ') || 'broker review only'}`,
         );
+        if (session.underwriterReview?.message) {
+          if (options.json) console.error(session.underwriterReview.message);
+          else info(session.underwriterReview.message);
+        }
       } catch (err) {
+        // A refused saved key must not block a quote: nothing was started, so quote keyless.
+        if (isRejectedKeyError(err)) {
+          spinner.stop();
+          noteRejectedKeyFallback(err);
+          await runKeylessStart(options);
+          return;
+        }
         spinner.fail('Could not start the quote');
         failWith('API error', err);
       }
@@ -750,7 +949,7 @@ export function addInstantQuoteCommands(quote: Command): void {
         const asked = await askQuestions(session.questions);
         answers = asked.answers;
         const s = asked.stats;
-        info(`${s.prefilled + s.suggestedConfirmed} answer(s) confirmed from what we have, ${s.checklist} on the checklist, ${s.asked} asked.`);
+        info(`${s.prefilled + s.suggestedConfirmed} answer(s) confirmed from what we have, ${s.checklist} set on the Yes/No screen, ${s.asked} asked.`);
       }
 
       const submitSpinner = ora('Sending your answers to the carriers...').start();
@@ -768,12 +967,14 @@ export function addInstantQuoteCommands(quote: Command): void {
           submitSpinner.fail('Nothing was sent.');
           // stderr, so --json stdout stays parseable.
           guardLines.forEach((l) => (options.json ? console.error(l) : info(l)));
+          printErrorTail(err);
           process.exit(1);
         }
         const answerLines = invalidAnswerLines(err);
         if (answerLines) {
           submitSpinner.fail('Nothing was sent.');
           answerLines.forEach((l) => console.error(l));
+          printErrorTail(err);
           process.exit(1);
         }
         submitSpinner.fail('Submit failed');
@@ -813,7 +1014,7 @@ export function addInstantQuoteCommands(quote: Command): void {
   quote
     .command('submit <submissionId>')
     .description('File answers for a session started with "quote start --json" (scripted flow)')
-    .requiredOption('--session-version <version>', 'sessionVersion from "quote start --json"')
+    .option('--session-version <version>', 'sessionVersion from "quote start --json" (not needed for a keyless quote)')
     .requiredOption('-a, --answers <file>', 'JSON file of answers keyed by question id')
     .option('--idempotency-key <key>', 'Reuse on a retry so the same submission is not filed twice')
     .option('--replace', 'Close the request already with carriers for this coverage and re-quote')
@@ -821,12 +1022,16 @@ export function addInstantQuoteCommands(quote: Command): void {
     .option('--timeout <minutes>', 'How long to wait for premiums', '10')
     .option('--json', 'Output as JSON')
     .action(async (submissionId: string, options) => {
+      if (useKeylessFor(submissionId)) {
+        await runKeylessSubmit(submissionId, options);
+        return;
+      }
+      if (!options.sessionVersion) failUsage('Pass --session-version (from "quote start --json")', ['--session-version']);
       let answers: Record<string, unknown>;
       try {
         answers = JSON.parse(fs.readFileSync(options.answers, 'utf8'));
       } catch (e) {
-        error(`Could not read ${options.answers}: ${(e as Error).message}`);
-        process.exit(1);
+        failUsage(`Could not read ${options.answers}: ${(e as Error).message}`, ['--answers']);
       }
       try {
         const submitted = await getClient().instantQuotes.submit(
@@ -862,12 +1067,14 @@ export function addInstantQuoteCommands(quote: Command): void {
         if (guardLines) {
           error('Nothing was sent.');
           guardLines.forEach((l) => (options.json ? console.error(l) : info(l)));
+          printErrorTail(err);
           process.exit(1);
         }
         const answerLines = invalidAnswerLines(err);
         if (answerLines) {
           error('Nothing was sent.');
           answerLines.forEach((l) => console.error(l));
+          printErrorTail(err);
           process.exit(1);
         }
         console.error(`Before trying again, check whether it went through: ${cliInvocation()} quote status ${submissionId}`);
@@ -891,6 +1098,10 @@ export function addInstantQuoteCommands(quote: Command): void {
     .option('--timeout <minutes>', 'How long to wait', '10')
     .option('--json', 'Output as JSON')
     .action(async (submissionId: string, options) => {
+      if (useKeylessFor(submissionId)) {
+        await runKeylessStatus(submissionId, options);
+        return;
+      }
       if (options.wait) {
         await waitAndPrint(submissionId, Number(options.timeout) * 60_000 || 600_000, !!options.json);
         return;

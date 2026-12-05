@@ -24,7 +24,7 @@ export interface CreateAccountInput {
   contactEmail: string;
   industry: string;
   /** Employee band: '0', '1', '2-10', '11-25', '26-50', '51-100', '100-499', '500+'. */
-  companySize: string;
+  companySize?: string;
   /** One or two sentences on what the business does; feeds carrier class matching. */
   description?: string;
   website?: string;

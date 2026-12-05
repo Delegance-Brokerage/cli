@@ -8,7 +8,101 @@ for a new API version date and is announced here first. A release that can no
 longer work against the live API may be refused with HTTP 426 and an upgrade
 command (today that list holds only 0.2.x).
 
-## Unreleased
+## 0.4.2 (2026-11-24)
+
+- A saved API key the server refuses no longer blocks a quote. `appetite
+  match` and `quote start` tried the saved key and stopped with
+  `auth_failed` when it had expired, been revoked, or was not a key the
+  server knew. They now run keyless, as they do with no key, and say once
+  that the saved key was refused and how to sign in again. Under `--json`
+  the envelope carries that line in a new `notices` array. `appetite match`
+  also runs keyless when the key cannot use the partner match (no
+  `appetite:read` scope, or the partner match is off on that server).
+  Commands that need a key (policies, COIs, documents) still stop with
+  `auth_failed`.
+- `appetite match --description` names the closest business classes when
+  it cannot pick one, so you can pass the right one with `--naics`. The
+  class itself now comes from a server-side fix: a plain description such
+  as "coffee shop" resolves to its NAICS code (722515).
+
+## 0.4.1 (2026-11-11)
+
+- `delegance licensing doctor [--webhook-url <https>] [--listen <port>]`
+  and the `licensing_doctor` MCP tool: a self-check of a licensing partner
+  integration with your own key. Sandbox only; the test batch sends no
+  report email. Exit 1 when a check fails. Needs @delegance/sdk 0.4.1.
+- `--json` prints one envelope on four more commands. `config show` printed
+  its settings and then a second, empty envelope; the settings are now its
+  `data`. `config get <key> --json` returns `data: { key, value }` (value
+  `null` when unset) instead of a bare line. `ask <question> --json` and
+  `ask query <question> --json` return Orin's answer as `data`; before,
+  `ask` printed the answer as text beside `data: null`, and `ask query`
+  ignored `--json` because the parent `ask` took the flag. A `--json` given
+  to any command above the one that runs now counts.
+- `auth login` is shorter. It opens your browser first and prints the link
+  only as the fallback, shows the code once ("Check that your browser shows
+  this code"), waits on one spinner, and ends on one line: "Logged in as
+  <email>. Company: <company name>". If the portal asks you to sign in, it
+  brings you back to the same code; you no longer reopen the link. The code
+  lifetime is said only when a code expires ("Codes last 10 minutes").
+- `auth login --verbose` (or `delegance -v auth login`) adds where the key
+  is stored, its company id, access and expiry. `--json` keeps its envelope
+  fields, with those lines in `messages`. The email and company name need a
+  server from 2026-11; an older one shows the company id instead. Needs
+  `@delegance/sdk` 0.4.0 (unpublished).
+- `auth status` names the company the login set as the default, and the
+  key's access.
+- Prompts run on inquirer 13. Pick-one lists (company size, certificate type,
+  carrier questions) show a key hint line under the choices. Checklists still
+  take only space and Enter.
+
+## 0.4.0 (2026-11-10)
+
+Built for AI coding agents. Quotes need no API key.
+
+- **Management liability.** `quote start --coverage ml` quotes D&O, EPL,
+  fiduciary and crime together (Zurich Select Plus through Cowbell, admitted
+  Zurich paper); `dno` (or `d&o`), `epl`, `fiduciary` and `crime` quote one
+  part. A management liability quote prints a second table by part: limit,
+  retention and premium for each, then the total. A submission Cowbell refers
+  to Zurich for full underwriting shows as referred, with the reason; a
+  broker takes it from there. Needs `@delegance/sdk` 0.4.0.
+- `quote start --demo` now follows `--coverage`: `ml` (or one part) shows a
+  sample management liability quote by part, `cyber` a sample cyber quote,
+  anything else the bakery GL and WC sample. Every carrier is Carrier A, B or
+  C and every table says DEMO.
+
+- **Breaking for `--json` scripts:** `--json` now prints one envelope,
+  `{ "ok": true, "schema": "delegance.cli.v1", "command": "...", "data": <the old payload> }`,
+  or on failure `{ "ok": false, "error": { "code", "message", "missing", "fix", ... }, "exitCode" }`.
+  The old payload moved under `data`. For this one release,
+  `DELEGANCE_JSON_ENVELOPE=0` prints the bare payload as 0.3.x did. Prod logs
+  show no caller outside Delegance on 0.3.x, which is why this ships as a
+  minor release.
+- Every command takes `--json`; human text goes to stderr under it.
+- Exit codes name the failure: 2 usage (the missing flags are in
+  `error.missing`), 3 needs a key or a verified email, 4 rate limited, 5 not
+  found, 6 unavailable. `delegance agent-guide` lists them.
+- No command prompts without a terminal, under `--json`, or in CI. It fails
+  with exit 2 and names the flag instead.
+- `delegance agent-guide`: a compact usage guide written for an LLM.
+- Keyless quotes (server switch `KEYLESS_QUOTE_TIER_ENABLED`): with no API
+  key, `appetite match`, `quote indicative`, `quote needs`, `quote start`,
+  `quote submit`, `quote status` and `doc upload --quote` run on the keyless
+  tier, rate-limited by an anonymous install id kept in
+  `~/.delegance/install-id`.
+- `quote needs` lists what a quote still needs and the documents that answer
+  it, for your agent to find with your permission. `quote start
+  --agent-answers <file>` takes what it found; those answers are labelled
+  agent-supplied and cited on the quote.
+- `delegance signup` carries the newest keyless quote into the new account:
+  the business details fill the signup and the account binds that same quote.
+- `delegance mcp`: a stdio MCP server with the same tools and tiers.
+- Servicing commands (COIs, policies, claims, documents) without a key fail
+  with `error.code: api_key_required` and the one command that fixes it.
+- Every request names the driving agent when the CLI can tell
+  (`X-Delegance-Agent`, e.g. `claude-code`), the install id, and a
+  `User-Agent` with both.
 
 ## 0.3.4 (unpublished)
 

@@ -8,6 +8,32 @@ npx -y @delegance/cli quote start --demo
 
 The demo runs on sample data. It sends nothing to Delegance or to any carrier.
 
+## For AI coding agents
+
+Business insurance quotes, binding and certificates of insurance (COIs) for
+Claude Code, Codex, Cursor or any agent. Quotes need no API key.
+
+```bash
+npx -y @delegance/cli agent-guide                       # the guide, written for an LLM
+npx -y @delegance/cli quote needs --coverage gl,wc --json  # what to gather, and from which documents
+npx -y @delegance/cli quote start --coverage gl --business "Acme Bakery LLC" \
+  --description "commercial bakery" --employees 2-10 --street "1 Main St" \
+  --city Austin --state TX --zip 78701 --agent-answers answers.json --json
+claude mcp add delegance -- npx -y @delegance/cli mcp     # or use it as an MCP server
+```
+
+Cursor: [Add the CLI server to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=delegance&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkBkZWxlZ2FuY2UvY2xpIiwibWNwIl19)
+or [the hosted server](cursor://anysphere.cursor-deeplink/mcp/install?name=delegance-hosted&config=eyJ1cmwiOiJodHRwczovL3BvcnRhbC5kZWxlZ2FuY2Vicm9rZXJhZ2UuY29tL2FwaS9tY3AifQ==)
+(`https://portal.delegancebrokerage.com/api/mcp`, signs in with your Delegance account over OAuth).
+
+- `--json` on every command prints one envelope on stdout:
+  `{"ok":true,"data":{...}}` or `{"ok":false,"error":{"code","message","missing","fix"},"exitCode":N}`.
+- Exit codes: 0 ok, 1 error, 2 missing input, 3 needs a key or a verified email, 4 rate limited, 5 not found, 6 unavailable.
+- No command prompts without a terminal.
+- Quotes are free and keyless. Binding needs a verified email (`signup` carries the quote into the account). COIs, policies and claims need the API key.
+- Ask your user before reading their files. Delegance never reads the disk.
+- Paste [AGENTS.md](./AGENTS.md) into your project, or install the skill in [skills/delegance](./skills/delegance/SKILL.md).
+
 ## Install
 
 ```bash

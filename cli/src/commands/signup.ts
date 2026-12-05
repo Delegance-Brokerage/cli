@@ -22,7 +22,9 @@ import ora from 'ora';
 import { createSignup, newDeviceSecret, DeleganceError, type TermsInfo } from '@delegance/sdk';
 import { getBaseUrl, storeApiKey, setConfig, maskApiKey } from '../utils/config';
 import { CLI_CLIENT_HEADERS } from '../version';
-import { PORTAL_URL, failWith } from '../utils/client';
+import { PORTAL_URL, failWith, failUsage } from '../utils/client';
+import { keylessPost } from '../utils/keyless';
+import { latestUnclaimedQuote, loadKeylessQuote, markQuoteClaimed, type KeylessQuoteRecord } from '../utils/keyless-quotes';
 import { error, info, success, warn } from '../utils/output';
 import { clearPendingSignup, loadPendingSignup, savePendingSignup, type PendingSignup } from '../utils/pending-signup';
 import { confirmTerms } from './terms';
@@ -39,7 +41,6 @@ const REQUIRED_FLAGS: [string, string][] = [
   ['first', '--first'],
   ['last', '--last'],
   ['industry', '--industry'],
-  ['size', '--size'],
   ['street', '--street'],
   ['city', '--city'],
   ['state', '--state'],
@@ -255,7 +256,6 @@ export function signupPrompts(options: Record<string, any>, interactive: boolean
     { type: 'input', name: 'first', message: 'Your first name:', when: !options.first, validate: (v: string) => !!v.trim() || 'Required' },
     { type: 'input', name: 'last', message: 'Your last name:', when: !options.last, validate: (v: string) => !!v.trim() || 'Required' },
     { type: 'input', name: 'industry', message: 'What does the business do?', when: !options.industry, validate: (v: string) => !!v.trim() || 'Required' },
-    { type: 'list', name: 'size', message: 'Employees:', choices: COMPANY_SIZES, when: !options.size },
     { type: 'input', name: 'street', message: 'Business street address:', when: !options.street, validate: (v: string) => !!v.trim() || 'Required' },
     { type: 'input', name: 'city', message: 'City:', when: !options.city, validate: (v: string) => !!v.trim() || 'Required' },
     { type: 'input', name: 'state', message: 'State (2 letters):', when: !options.state, validate: (v: string) => /^[A-Za-z]{2}$/.test(v.trim()) || 'Use the 2-letter code, e.g. TX' },
@@ -263,6 +263,65 @@ export function signupPrompts(options: Record<string, any>, interactive: boolean
     { type: 'input', name: 'description', message: 'In a sentence, what does the business do? (optional)', when: !options.description },
   ];
   return all.filter((q) => q.when !== false).map(({ when: _when, ...q }) => q);
+}
+
+/** The keyless quote a signup carries, or null. Exported for tests. */
+export function carriedQuote(options: Record<string, unknown>): KeylessQuoteRecord | null {
+  if (options.carry === false) return null;
+  if (typeof options.quote === 'string' && options.quote) {
+    const rec = loadKeylessQuote(options.quote);
+    if (!rec || rec.claimedAt) failUsage(`No unclaimed keyless quote ${options.quote} on this machine.`, ['--quote']);
+    return rec;
+  }
+  return latestUnclaimedQuote();
+}
+
+const norm = (v: unknown): string => String(v ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Business flags the person typed that disagree with the carried quote. A
+ * claim attaches the email to the quote's company, so typing another business
+ * must stop the signup rather than be silently ignored. Exported for tests.
+ */
+export function quoteConflicts(options: Record<string, unknown>, rec: KeylessQuoteRecord): string[] {
+  const b = rec.business;
+  const pairs: Array<[string, string, string | undefined]> = [
+    ['business', '--business', b.name],
+    ['street', '--street', b.street],
+    ['zip', '--zip', b.zip],
+    ['state', '--state', b.state],
+  ];
+  return pairs
+    .filter(([k, , v]) => String(options[k] ?? '').trim() && v && norm(options[k]) !== norm(v))
+    .map(([, flag]) => flag);
+}
+
+/** Fill the signup flags the quote already answered; a flag the person passed wins. Exported for tests. */
+export function prefillFromQuote(options: Record<string, unknown>, rec: KeylessQuoteRecord): void {
+  const b = rec.business;
+  const fill: Array<[string, string | undefined]> = [
+    ['business', b.name],
+    ['industry', b.description],
+    ['description', b.description],
+    ['size', b.employees && COMPANY_SIZES.includes(b.employees) ? b.employees : undefined],
+    ['street', b.street],
+    ['city', b.city],
+    ['state', b.state],
+    ['zip', b.zip],
+    ['website', b.website],
+    ['email', b.email],
+  ];
+  for (const [k, v] of fill) if (v && !String(options[k] ?? '').trim()) options[k] = v;
+}
+
+/**
+ * The identity step for a carried quote: the server attaches the email to the
+ * quote's company and returns the same bootstrap key a new account gets, so
+ * enroll, confirm and exchange run unchanged and the account binds that quote.
+ */
+async function claimKeylessQuote(rec: KeylessQuoteRecord, email: string): Promise<{ companyId: string; bootstrapKey: string; warnings?: string[] }> {
+  const res = await keylessPost<{ company: { id: string }; bootstrapKey: string }>('claim', { quoteToken: rec.quoteToken, contactEmail: email });
+  return { companyId: res.company.id, bootstrapKey: res.bootstrapKey };
 }
 
 export function createSignupCommand(): Command {
@@ -283,12 +342,32 @@ export function createSignupCommand(): Command {
     .option('--accept-terms', 'Accept the Terms of Service and Privacy Policy (shown before the account is created)')
     .option('--timeout <minutes>', 'How long to wait for the email click', '15')
     .option('--no-wait', 'Send the email and exit; collect later with "delegance verify"')
+    .option('--quote <quoteId>', 'Carry this keyless quote into the new account (default: the newest one on this machine)')
+    .option('--no-carry', 'Do not carry a keyless quote; open a fresh account')
     .action(async (options) => {
       const existing = loadPendingSignup();
       if (existing) {
         warn(`A signup for ${existing.email} is already waiting for its email confirmation.`);
         info(`Run "${cliInvocation()} verify" to finish it, or "${cliInvocation()} verify --cancel" to start over.`);
         process.exit(1);
+      }
+
+      // Quotes are free and need no account; binding does. A keyless quote
+      // started here moves into the new account, and its business details
+      // fill the signup so nothing is typed twice.
+      const carried = carriedQuote(options);
+      if (carried) {
+        // Never attach the new identity to a different business than the one typed.
+        const conflicts = quoteConflicts(options, carried);
+        if (conflicts.length) {
+          failUsage(
+            `${conflicts.join(', ')} ${conflicts.length === 1 ? 'does' : 'do'} not match keyless quote ${carried.quoteId} (${carried.business.name ?? 'unnamed business'}).`,
+            conflicts,
+            `Pass --no-carry to open a fresh account for the business you typed, or --quote <id> to carry a different quote.`,
+          );
+        }
+        prefillFromQuote(options, carried);
+        info(`Carrying quote ${carried.quoteId} (${carried.business.name ?? 'your business'}) into the new account.`);
       }
 
       const baseUrl = getBaseUrl();
@@ -321,8 +400,9 @@ export function createSignupCommand(): Command {
         error('Enter a valid email with --email');
         process.exit(1);
       }
-      const size = String(options.size ?? answers.size);
-      if (!COMPANY_SIZES.includes(size)) {
+      // Optional: a quote asks headcount only where a carrier needs it.
+      const size = options.size === undefined || options.size === null ? '' : String(options.size).trim();
+      if (size && !COMPANY_SIZES.includes(size)) {
         error(`--size must be one of: ${COMPANY_SIZES.join(', ')}`);
         process.exit(1);
       }
@@ -332,15 +412,17 @@ export function createSignupCommand(): Command {
       const signup = createSignup({ baseUrl, headers: CLI_CLIENT_HEADERS });
       const spinner = ora('Creating your account...').start();
       try {
-        const account = await signup.createAccount({
-          name: String(options.business ?? answers.business).trim(),
-          contactEmail: email,
-          industry: String(options.industry ?? answers.industry).trim(),
-          companySize: size,
-          address,
-          ...(description ? { description } : {}),
-          ...(options.website ? { website: options.website } : {}),
-        });
+        const account = carried
+          ? await claimKeylessQuote(carried, email)
+          : await signup.createAccount({
+            name: String(options.business ?? answers.business).trim(),
+            contactEmail: email,
+            industry: String(options.industry ?? answers.industry).trim(),
+            ...(size ? { companySize: size } : {}),
+            address,
+            ...(description ? { description } : {}),
+            ...(options.website ? { website: options.website } : {}),
+          });
         // Save BEFORE enrolling: the bootstrap key is shown once, so a failure
         // from here on must stay resumable with "delegance verify".
         const device = newDeviceSecret();
@@ -349,6 +431,7 @@ export function createSignupCommand(): Command {
           deviceSecret: device.secret,
           bootstrapKey: account.bootstrapKey,
           companyId: account.companyId,
+          ...(carried ? { carriedQuoteId: carried.quoteId } : {}),
           email,
           firstName: String(options.first ?? answers.first).trim(),
           lastName: String(options.last ?? answers.last).trim(),
@@ -357,11 +440,15 @@ export function createSignupCommand(): Command {
           createdAt: new Date().toISOString(),
         };
         savePendingSignup(pending);
+        // Only now, with the bootstrap key saved and resumable by "delegance verify",
+        // does the quote count as carried; a failure before this keeps it unclaimed.
+        if (carried) markQuoteClaimed(carried.quoteId);
         pending = await ensureEnrolled(pending);
         spinner.succeed(`Account created. We emailed a confirm link to ${email}.`);
         if (account.warnings?.includes('address_not_saved')) {
           warn('We could not save your business address. Add it in the portal before quoting, or carriers cannot price you.');
         }
+        if (carried) info(`After you confirm, quote ${carried.quoteId} is on your account: "${cliInvocation()} quote status ${carried.quoteId}", then bind it.`);
         if (options.wait === false) {
           info(`After you click it, run "${cliInvocation()} verify" to collect your API key.`);
           return;

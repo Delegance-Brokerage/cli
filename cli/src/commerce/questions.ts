@@ -4,11 +4,34 @@
  * unit-tested directly.
  */
 
-import type { InstantQuestion, CarrierQuote, InstantQuoteStatus } from '@delegance/sdk';
+import type { InstantQuestion, CarrierQuote, CarrierQuotePart, InstantQuoteStatus } from '@delegance/sdk';
 import { coverageName } from '../utils/coverage-names';
+
+/**
+ * Management liability (Zurich Select Plus through Cowbell). `ml` asks for all
+ * four parts in one quote; each part also stands alone. Shared with the keyless
+ * path, which otherwise sends coverage names as typed.
+ */
+export const ML_COVERAGE_ALIASES: Record<string, string> = {
+  ml: 'management_liability',
+  'management-liability': 'management_liability',
+  dno: 'executive_liability',
+  'd&o': 'executive_liability',
+  do: 'executive_liability',
+  epl: 'employment_practices',
+  epli: 'employment_practices',
+  fiduciary: 'fiduciary_liability',
+  crime: 'crime',
+};
+
+/** Map an ML alias to its coverage id; anything else passes through unchanged. */
+export function mlCoverageId(raw: string): string {
+  return ML_COVERAGE_ALIASES[raw.trim().toLowerCase()] ?? raw.trim();
+}
 
 /** Short names people type, mapped to the quote coverage ids the API accepts. */
 export const COVERAGE_ALIASES: Record<string, string> = {
+  ...ML_COVERAGE_ALIASES,
   gl: 'general_liability',
   'general-liability': 'general_liability',
   wc: 'workers_comp',
@@ -235,6 +258,8 @@ export interface QuoteRow {
   message: string | null;
   /** A carrier the submit held back: no offer, never bindable. */
   withheld: boolean;
+  /** Per-part terms of a multi-part quote (management liability); empty otherwise. */
+  parts: CarrierQuotePart[];
 }
 
 /** Fields newer servers add to a carrier quote. Read defensively: older SDKs and servers lack them. */
@@ -245,6 +270,7 @@ type CarrierQuoteDetail = CarrierQuote & {
   resultStatus?: string | null;
   message?: string | null;
   withheld?: boolean;
+  parts?: CarrierQuotePart[];
 };
 
 /** Opportunity state -> instant-leg outcome, for servers that do not send `outcome`. */
@@ -307,6 +333,7 @@ export function sortQuoteRows(quotes: CarrierQuote[]): QuoteRow[] {
       deductible: typeof q.deductible === 'number' && Number.isFinite(q.deductible) ? q.deductible : null,
       message: typeof q.message === 'string' && q.message.trim() ? q.message.trim() : null,
       withheld: q.withheld === true,
+      parts: Array.isArray(q.parts) ? q.parts : [],
     }))
     .sort((a, b) => {
       if (a.bindable !== b.bindable) return a.bindable ? -1 : 1;
@@ -546,10 +573,18 @@ export function knownValue(q: InstantQuestion): KnownValue | null {
   return null;
 }
 
+/** 'yes' or 'no' for a clean yes/no value (true, "Yes", "no"), else null. */
+export function yesNoWord(value: unknown): 'yes' | 'no' | null {
+  if (value === true) return 'yes';
+  if (value === false) return 'no';
+  const s = String(value ?? '').trim().toLowerCase();
+  return s === 'yes' || s === 'no' ? s : null;
+}
+
 export interface QuestionRound {
-  /** Answered by a source: shown together on one confirm screen. */
+  /** Answered by a source (yes/no aside): shown together on one keep/change screen. */
   confirm: InstantQuestion[];
-  /** Required yes/no questions no source answered: one checklist screen. */
+  /** Yes/no questions (required, or answered by a source): one Yes/No toggle screen. */
   checklist: InstantQuestion[];
   /** Required select/text/number questions no source answered: asked one by one. */
   ask: InstantQuestion[];
@@ -570,7 +605,12 @@ export function planQuestionRound(
   for (const q of questions) {
     // eslint-disable-next-line no-continue -- already asked, or hidden for now
     if (handled.has(q.id) || !isVisible(q, answers)) continue;
-    if (knownValue(q)) round.confirm.push(q);
+    const known = knownValue(q);
+    // A yes/no a source answered goes on the yes/no screen, starting at that
+    // answer, so every yes/no reads the same way. A value that is not a clean
+    // yes or no stays on the confirm screen, where rejecting it asks it again.
+    if (known && q.type === 'yes_no' && !isStatement(q) && yesNoWord(known.value)) round.checklist.push(q);
+    else if (known) round.confirm.push(q);
     else if (!isRequired(q, answers)) handled.add(q.id);
     // A statement is accepted on its own, with its full text: in the checklist
     // an unchecked box meant No and silently dropped the carrier.
@@ -578,6 +618,12 @@ export function planQuestionRound(
     else round.ask.push(q);
   }
   return round;
+}
+
+/** Where a yes/no row starts: its known answer, else No. */
+export function startsYes(q: InstantQuestion): boolean {
+  const k = knownValue(q);
+  return k ? yesNoWord(k.value) === 'yes' : false;
 }
 
 /** Turn the checked ids of a checklist into yes/no answers: unchecked means No. */
@@ -596,4 +642,22 @@ export function formatKnown(q: InstantQuestion, value: unknown): string {
     if (hit) return hit.label;
   }
   return String(value);
+}
+
+function dollars(n: number | null): string {
+  return n === null ? '-' : `$${Math.round(n).toLocaleString('en-US')}`;
+}
+
+/**
+ * The per-part table for a multi-part quote (management liability: D&O, EPL,
+ * Fiduciary, Crime), one row per part plus a Total row. Empty when the row has
+ * no parts. Exported for tests.
+ */
+export function partTableRows(row: QuoteRow): string[][] {
+  if (row.parts.length === 0) return [];
+  const body = row.parts.map((p) => [p.label, dollars(p.limit), p.retention === 0 ? 'None' : dollars(p.retention), dollars(p.premium)]);
+  const sum = row.parts.every((p) => p.premium !== null)
+    ? row.parts.reduce((s, p) => s + (p.premium as number), 0)
+    : null;
+  return [...body, ['Total', '', '', dollars(row.premium ?? sum)]];
 }

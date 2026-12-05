@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "delegance": {
+      "command": "npx",
+      "args": ["-y", "@delegance/cli@0.4.2", "mcp"]
+    }
+  }
+}

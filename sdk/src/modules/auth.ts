@@ -29,7 +29,18 @@ export interface DeviceLoginStart {
 
 export type DeviceLoginPoll =
   | { status: 'pending' }
-  | { status: 'ready'; apiKey: string; keyPrefix: string; companyId: string; scopes: string[]; expiresAt: string | null };
+  | {
+      status: 'ready';
+      apiKey: string;
+      keyPrefix: string;
+      companyId: string;
+      scopes: string[];
+      expiresAt: string | null;
+      /** The portal user who approved the login. Absent from servers before 2026-11. */
+      email?: string;
+      /** The company the key acts for. Absent from servers before 2026-11. */
+      companyName?: string;
+    };
 
 export interface ApiKeyInfo {
   keyPrefix: string;
@@ -62,7 +73,16 @@ export class DeviceLoginModule {
    */
   async poll(loginId: string, deviceSecret: string): Promise<DeviceLoginPoll> {
     const res = await this.makeHttp('').request<{
-      data: { status?: string; apiKey?: string; keyPrefix?: string; companyId?: string; scopes?: string[]; expiresAt?: string | null };
+      data: {
+        status?: string;
+        apiKey?: string;
+        keyPrefix?: string;
+        companyId?: string;
+        scopes?: string[];
+        expiresAt?: string | null;
+        email?: string | null;
+        companyName?: string | null;
+      };
     }>({
       method: 'POST',
       path: '/api/v1/auth/device/token',
@@ -70,7 +90,16 @@ export class DeviceLoginModule {
     });
     const d = res.data ?? {};
     if (d.apiKey && d.keyPrefix && d.companyId) {
-      return { status: 'ready', apiKey: d.apiKey, keyPrefix: d.keyPrefix, companyId: d.companyId, scopes: d.scopes ?? [], expiresAt: d.expiresAt ?? null };
+      return {
+        status: 'ready',
+        apiKey: d.apiKey,
+        keyPrefix: d.keyPrefix,
+        companyId: d.companyId,
+        scopes: d.scopes ?? [],
+        expiresAt: d.expiresAt ?? null,
+        ...(typeof d.email === 'string' && d.email ? { email: d.email } : {}),
+        ...(typeof d.companyName === 'string' && d.companyName ? { companyName: d.companyName } : {}),
+      };
     }
     if (d.status === 'pending') return { status: 'pending' };
     throw new Error('Unexpected response from the login poll. Run "delegance auth login" again.');

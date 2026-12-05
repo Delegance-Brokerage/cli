@@ -1,0 +1,34 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "name": "io.github.Delegance-Brokerage/delegance",
+  "title": "Delegance business insurance",
+  "description": "Business insurance quotes with no API key: GL, workers comp, BOP, cyber. Bind, COIs, policies.",
+  "version": "0.4.2",
+  "websiteUrl": "https://portal.delegancebrokerage.com/docs/cli",
+  "repository": {
+    "url": "https://github.com/Delegance-Brokerage/delegance-app",
+    "source": "github",
+    "subfolder": "cli"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@delegance/cli",
+      "version": "0.4.2",
+      "transport": { "type": "stdio" },
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" }
+      ],
+      "environmentVariables": [
+        {
+          "name": "DELEGANCE_API_KEY",
+          "description": "Optional. Quotes need no key. A key is needed for servicing (certificates of insurance, policies, claims) and lifts the keyless rate limits. Get one with: npx -y @delegance/cli signup",
+          "isRequired": false,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

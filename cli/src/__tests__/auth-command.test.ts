@@ -37,6 +37,7 @@ vi.mock('../utils/config', async () => {
     setStoredKeyExpiry: vi.fn((v: unknown) => { stored.config.apiKeyExpiresAt = v; }),
     getApiKey: vi.fn(() => 'dlg_abcd1234_sk_abcdefghijklmnopqrstuvwxyz012345'),
     getBaseUrl: vi.fn(() => 'https://portal.example'),
+    getConfigValue: vi.fn((k: string) => stored.config[k] as never),
   };
 });
 
@@ -58,7 +59,15 @@ vi.mock('conf', () => {
 
 import { DeleganceError } from '@delegance/sdk';
 import { createProgram } from '../program';
-import { describeExpiry, deviceLoginRefusal, defaultDeviceName } from '../commands/auth';
+import {
+  codeLifetimeMinutes,
+  describeExpiry,
+  deviceLoginRefusal,
+  defaultDeviceName,
+  expiredCodeMessage,
+  loggedInLine,
+  terminalSafe,
+} from '../commands/auth';
 import { openerFor } from '../utils/browser';
 
 const START = {
@@ -93,27 +102,132 @@ async function run(...args: string[]): Promise<{ out: string; exitCode: number |
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // A host DELEGANCE_API_KEY (the VPS runtime env carries one) makes
+  // `auth refresh` skip the stored expiry, which fails `npm publish`'s
+  // prepublishOnly test run. Suites that need the env var set it themselves.
+  delete process.env.DELEGANCE_API_KEY;
   stored.calls.length = 0;
   stored.config = {};
   opened.urls.length = 0;
 });
 
+const READY = {
+  status: 'ready',
+  apiKey: 'dlg_abcd1234_sk_abcdefghijklmnopqrstuvwxyz012345',
+  keyPrefix: 'dlg_abcd1234',
+  companyId: 'co-1',
+  scopes: ['read', 'write'],
+  expiresAt: '2026-12-23T00:00:00.000Z',
+  email: 'owner@acme.example',
+  companyName: 'Acme Roofing LLC',
+};
+
+/** stdout.isTTY is what decides whether `auth login` tries the browser. */
+async function withTty<T>(fn: () => Promise<T>): Promise<T> {
+  const was = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY');
+  Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+  try {
+    return await fn();
+  } finally {
+    if (was) Object.defineProperty(process.stdout, 'isTTY', was);
+    else delete (process.stdout as { isTTY?: boolean }).isTTY;
+  }
+}
+
 describe('auth login (browser)', () => {
-  it('prints the link and code, polls, and stores the key with its expiry', async () => {
+  it('prints the treg-style screen: browser first, link as the fallback, one code line, one result line', async () => {
     sdk.start.mockResolvedValue(START);
-    sdk.waitForKey.mockResolvedValue({
-      status: 'ready',
-      apiKey: 'dlg_abcd1234_sk_abcdefghijklmnopqrstuvwxyz012345',
-      keyPrefix: 'dlg_abcd1234',
-      companyId: 'co-1',
-      scopes: ['read', 'write'],
-      expiresAt: '2026-12-23T00:00:00.000Z',
-    });
-    const { out, exitCode } = await run('auth', 'login', '--no-browser');
+    sdk.waitForKey.mockResolvedValue(READY);
+    const { out, exitCode } = await withTty(() => run('auth', 'login'));
     expect(exitCode).toBeNull();
-    expect(out).toContain(START.verificationUriComplete);
-    expect(out).toContain('BCDF-GHJK');
+    expect(opened.urls).toEqual([START.verificationUriComplete]);
+    expect(out).toMatchInlineSnapshot(`
+      "Opening your browser to sign in…
+      If it doesn't open, visit:
+        https://portal.example/portal/cli/device?code=BCDF-GHJK
+
+        Check that your browser shows this code:  BCDF-GHJK
+
+      ✔ Logged in as owner@acme.example. Company: Acme Roofing LLC
+      "
+    `);
+  });
+
+  it('with --no-browser: the link without the "opening" promise', async () => {
+    sdk.start.mockResolvedValue(START);
+    sdk.waitForKey.mockResolvedValue(READY);
+    const { out, exitCode } = await withTty(() => run('auth', 'login', '--no-browser'));
+    expect(exitCode).toBeNull();
+    expect(opened.urls).toEqual([]);
+    expect(out).toMatchInlineSnapshot(`
+      "Open this link to sign in:
+        https://portal.example/portal/cli/device?code=BCDF-GHJK
+
+        Check that your browser shows this code:  BCDF-GHJK
+
+      ✔ Logged in as owner@acme.example. Company: Acme Roofing LLC
+      "
+    `);
+  });
+
+  it('never prints the device secret, the full key, the reopen hint, or the key details by default', async () => {
+    sdk.start.mockResolvedValue(START);
+    sdk.waitForKey.mockResolvedValue(READY);
+    const { out } = await run('auth', 'login', '--no-browser');
+    expect(out).not.toContain('s'.repeat(64));
     expect(out).not.toContain('abcdefghijklmnopqrstuvwxyz012345');
+    expect(out).not.toMatch(/open the link again/i);
+    expect(out).not.toContain('co-1');
+    expect(out).not.toContain('read, write');
+    expect(out).not.toContain('credentials');
+  });
+
+  it('--verbose (or the root -v) adds the key path, company id, access and expiry, key masked', async () => {
+    sdk.start.mockResolvedValue(START);
+    sdk.waitForKey.mockResolvedValue(READY);
+    for (const args of [['auth', 'login', '--no-browser', '--verbose'], ['-v', 'auth', 'login', '--no-browser']]) {
+      const { out, exitCode } = await run(...args);
+      expect(exitCode).toBeNull();
+      expect(out).toContain('Logged in as owner@acme.example. Company: Acme Roofing LLC');
+      expect(out).toContain('API key dlg_abcd1234...2345 saved to');
+      expect(out).toMatch(/Company ID\s+co-1/);
+      expect(out).toMatch(/Access\s+read, write/);
+      expect(out).toMatch(/Expires\s+Dec 2\d, 2026/);
+      expect(out).not.toContain('abcdefghijklmnopqrstuvwxyz012345');
+    }
+  });
+
+  it('--json keeps its envelope fields, with the key details still in messages', async () => {
+    sdk.start.mockResolvedValue(START);
+    sdk.waitForKey.mockResolvedValue(READY);
+    const writes: string[] = [];
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(((s: string) => { writes.push(String(s)); return true; }) as never);
+    try {
+      await run('auth', 'login', '--no-browser', '--json');
+    } finally {
+      write.mockRestore();
+    }
+    const doc = JSON.parse(writes.join(''));
+    expect(Object.keys(doc).sort()).toEqual(['command', 'data', 'messages', 'ok', 'schema']);
+    expect(doc).toMatchObject({ ok: true, command: 'auth login', data: null });
+    expect(doc.messages).toContain('Logged in as owner@acme.example. Company: Acme Roofing LLC');
+    expect(doc.messages.some((m: string) => m.startsWith('API key dlg_abcd1234...2345 saved to'))).toBe(true);
+    expect(JSON.stringify(doc)).not.toContain('abcdefghijklmnopqrstuvwxyz012345');
+  });
+
+  it('names the company id when an older server sends no names', async () => {
+    sdk.start.mockResolvedValue(START);
+    const { email: _e, companyName: _c, ...older } = READY;
+    sdk.waitForKey.mockResolvedValue(older);
+    const { out } = await run('auth', 'login', '--no-browser');
+    expect(out).toContain('✔ Logged in. Company: co-1');
+  });
+
+  it('polls with the device secret and stores the key with its expiry', async () => {
+    sdk.start.mockResolvedValue(START);
+    sdk.waitForKey.mockResolvedValue(READY);
+    const { exitCode } = await run('auth', 'login', '--no-browser');
+    expect(exitCode).toBeNull();
     expect(sdk.start).toHaveBeenCalledWith({ deviceSecretHash: 'h'.repeat(64), deviceName: expect.any(String) });
     expect(sdk.waitForKey).toHaveBeenCalledWith('l1', 's'.repeat(64), expect.objectContaining({ intervalMs: 5000 }));
     expect(stored.calls).toEqual([['dlg_abcd1234_sk_abcdefghijklmnopqrstuvwxyz012345', { expiresAt: '2026-12-23T00:00:00.000Z' }]]);
@@ -138,12 +252,28 @@ describe('auth login (browser)', () => {
     expect(stored.calls).toEqual([]);
   });
 
-  it('says the code expired when the wait times out', async () => {
+  it('says the code expired, and how long codes last, only when it expires', async () => {
     sdk.start.mockResolvedValue(START);
     sdk.waitForKey.mockResolvedValue({ status: 'pending' });
-    const { exitCode } = await run('auth', 'login', '--no-browser');
+    const { out, exitCode } = await run('auth', 'login', '--no-browser');
     expect(exitCode).toBe(1);
+    expect(out).toContain('The code expired before it was approved. Codes last 10 minutes. Run "delegance auth login" again.');
     expect(stored.calls).toEqual([]);
+    sdk.waitForKey.mockRejectedValue(Object.assign(new DeleganceError('gone', 410), { reason: 'expired' }));
+    expect((await run('auth', 'login', '--no-browser')).out).toContain('Codes last 10 minutes.');
+  });
+
+  it('keeps --paste as a prompt for a key (no device flow)', async () => {
+    const inquirer = (await import('inquirer')).default;
+    const prompt = vi.spyOn(inquirer, 'prompt').mockResolvedValue({ apiKey: 'dlg_abcd1234_sk_abcdefghijklmnopqrstuvwxyz012345' } as never);
+    try {
+      const { exitCode } = await run('auth', 'login', '--paste', '--skip-verify');
+      expect(exitCode).toBeNull();
+    } finally {
+      prompt.mockRestore();
+    }
+    expect(sdk.start).not.toHaveBeenCalled();
+    expect(stored.calls[0][0]).toBe('dlg_abcd1234_sk_abcdefghijklmnopqrstuvwxyz012345');
   });
 
   it('keeps --key as the paste fallback (no device flow)', async () => {
@@ -199,6 +329,14 @@ describe('auth status', () => {
     expect(out).toContain('2030');
     expect(out).toContain('browser login');
   });
+
+  it('names the company a login set as the default', async () => {
+    sdk.keyInfo.mockResolvedValue({ origin: 'cli_login', expiresAt: '2030-06-15T12:00:00.000Z' });
+    stored.config.defaultCompanyId = 'c0ffee00-0000-4000-8000-000000000001';
+    const { out } = await run('auth', 'status');
+    expect(out).toContain('Company');
+    expect(out).toContain('c0ffee00-0000-4000-8000-000000000001');
+  });
 });
 
 describe('helpers', () => {
@@ -212,8 +350,26 @@ describe('helpers', () => {
     expect(describeExpiry('2026-09-01T00:00:00Z', now)).toMatch(/expired/);
   });
 
+  it('reads the code lifetime from the start response, 10 minutes when it cannot', () => {
+    const t0 = Date.parse('2026-10-16T15:32:00Z');
+    expect(codeLifetimeMinutes('2026-10-16T15:42:00Z', t0)).toBe(10);
+    expect(codeLifetimeMinutes('2026-10-16T15:47:00Z', t0)).toBe(15);
+    expect(codeLifetimeMinutes('2026-10-16T15:32:10Z', t0)).toBe(1);
+    expect(codeLifetimeMinutes('garbage', t0)).toBe(10);
+    expect(codeLifetimeMinutes(undefined, t0)).toBe(10);
+    expect(expiredCodeMessage(1)).toContain('Codes last 1 minute.');
+  });
+
+  it('keeps server text to one clean terminal line', () => {
+    expect(terminalSafe('Acme\u001b[2J\u001b]0;pwned\u0007 Co\nLLC')).toBe('Acme[2J]0;pwned CoLLC');
+    expect(terminalSafe('x'.repeat(500)).length).toBe(120);
+    expect(loggedInLine({ companyId: 'co-1' })).toBe('Logged in. Company: co-1');
+    expect(loggedInLine({ companyId: 'co-1', email: 'a@b.example', companyName: '\u0007' })).toBe('Logged in as a@b.example. Company: co-1');
+  });
+
   it('maps device-login refusals', () => {
     expect(deviceLoginRefusal(Object.assign(new DeleganceError('x', 410), { reason: 'expired' }))).toContain('expired');
+    expect(deviceLoginRefusal(Object.assign(new DeleganceError('x', 410), { reason: 'expired' }), 10)).toContain('Codes last 10 minutes.');
     expect(deviceLoginRefusal(Object.assign(new DeleganceError('x', 409), { reason: 'already_collected' }))).toContain('already used');
     expect(deviceLoginRefusal(new Error('x'))).toBeNull();
   });

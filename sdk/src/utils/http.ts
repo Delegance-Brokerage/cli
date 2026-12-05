@@ -43,7 +43,7 @@ export interface HttpClientConfig {
 }
 
 /** Kept equal to package.json "version"; a unit test fails on drift. */
-export const SDK_VERSION = '0.3.1';
+export const SDK_VERSION = '0.4.1';
 
 /**
  * The API version this SDK was written against, sent as `Delegance-Version`
@@ -178,6 +178,28 @@ export class HttpClient {
   }
 
   /**
+   * A GET whose success body is a file (a PDF), returned as raw bytes. An
+   * error still comes back as the JSON envelope and throws the same SDK
+   * errors as request(). Retries like any read.
+   */
+  async requestBytes(options: { path: string; accept?: string; timeout?: number }): Promise<Uint8Array> {
+    const { path, accept, timeout } = options;
+    const url = `${this.config.baseUrl}${path}`;
+    const requestHeaders: Record<string, string> = {
+      ...this.baseHeaders(),
+      ...this.config.headers,
+      ...(accept ? { Accept: accept } : {}),
+    };
+    return this.executeWithRetry<Uint8Array>(
+      () => ({ url, path, method: 'GET', init: { method: 'GET', headers: requestHeaders } }),
+      timeout || this.config.timeout,
+      true,
+      false,
+      true
+    );
+  }
+
+  /**
    * Upload a file with multipart form data. An upload is a write with no
    * Idempotency-Key, so it is sent once; a timeout surfaces as
    * OutcomeUnknownError.
@@ -248,7 +270,8 @@ export class HttpClient {
     buildRequest: () => Attempt,
     timeoutMs: number,
     retryable: boolean,
-    keyed: boolean
+    keyed: boolean,
+    binary = false
   ): Promise<T> {
     let lastError: Error | null = null;
     // A later attempt can come back with no body (a proxy error page); the
@@ -267,8 +290,17 @@ export class HttpClient {
       try {
         const response = await fetch(attempt.url, { ...attempt.init, signal: controller.signal });
 
+        // A file body is read as bytes only on success; an error is JSON.
+        if (binary && response.ok) {
+          return new Uint8Array(await response.arrayBuffer()) as T;
+        }
         const data = await response.json().catch(() => ({}));
-        const {traceId} = data;
+        // The body's id wins; the header covers a response with no JSON body
+        // (a proxy 502) and every v1 response the server stamps.
+        const headerTrace = response.headers?.get?.('x-delegance-trace-id');
+        const traceId = typeof data.traceId === 'string' && data.traceId
+          ? data.traceId
+          : (typeof headerTrace === 'string' && headerTrace ? headerTrace : undefined);
 
         if (!response.ok) {
           const err = this.handleErrorResponse(response.status, data, traceId);

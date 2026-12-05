@@ -10,6 +10,16 @@ import type { Command, Option } from 'commander';
 
 /** Worked examples, keyed by command path. Every path must exist. */
 export const EXAMPLES: Record<string, string[]> = {
+  'agent-guide': ['# The usage guide for an AI coding agent', 'delegance agent-guide'],
+  mcp: ['# Add Delegance to Claude Code as an MCP server (quotes need no API key)', 'claude mcp add delegance -- npx -y @delegance/cli mcp'],
+  'quote needs': [
+    '# What a GL + workers comp quote needs, and which documents answer it (no API key)',
+    'delegance quote needs --coverage gl,wc --json',
+  ],
+  'quote indicative': [
+    '# Appetite plus an indicative premium range; never bindable (no API key)',
+    'delegance quote indicative --coverage gl --state TX --description "commercial bakery" --json',
+  ],
   'auth login': [
     '# Approve this terminal in the portal (opens your browser)',
     'delegance auth login',
@@ -102,7 +112,7 @@ export function renderCommandReference(program: Command): string {
     '',
     '# Commands Reference',
     '',
-    `Every \`delegance\` command, generated from the CLI itself (v${program.version()}). Most commands take \`--json\`.`,
+    `Every \`delegance\` command, generated from the CLI itself (v${program.version()}). Every command but \`mcp\` takes \`--json\` and then prints one envelope (\`delegance agent-guide\` documents it and the exit codes). Quotes need no API key.`,
     '',
   ];
 

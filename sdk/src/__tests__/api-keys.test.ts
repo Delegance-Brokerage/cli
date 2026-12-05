@@ -267,6 +267,41 @@ describe('ApiKeysModule', () => {
     });
   });
 
+  describe('keyId path safety', () => {
+    // fetch() resolves dot segments, so check the path the server would see,
+    // not the string the module built.
+    const resolvedPath = (path: string) => new URL(`https://api.example.test${path}`).pathname;
+    const hostile = ['../../admin', '../rotate', 'a/../../b', 'x/y', '..', '.', '%2e%2e', 'k?x=1', 'k#f'];
+
+    it.each(hostile)('revoke(%j) cannot leave /api/v1/api-keys/:id', async (keyId) => {
+      (http.request as ReturnType<typeof vi.fn>).mockResolvedValue({ success: true, data: {}, traceId: 't' });
+
+      const outcome = await apiKeys.revoke(keyId).then(() => 'sent', (e) => e);
+      if (outcome !== 'sent') {
+        expect(outcome).toBeInstanceOf(ValidationError);
+        expect(http.request).not.toHaveBeenCalled();
+        return;
+      }
+      const { path } = (http.request as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(resolvedPath(path)).toMatch(/^\/api\/v1\/api-keys\/[^/?#]+$/);
+      expect(path).not.toMatch(/[?#]/);
+    });
+
+    it.each(hostile)('rotate(%j) cannot leave /api/v1/api-keys/:id/rotate', async (keyId) => {
+      (http.request as ReturnType<typeof vi.fn>).mockResolvedValue({ success: true, data: mockRotateResult, traceId: 't' });
+
+      const outcome = await apiKeys.rotate(keyId, { gracePeriodHours: 1 }).then(() => 'sent', (e) => e);
+      if (outcome !== 'sent') {
+        expect(outcome).toBeInstanceOf(ValidationError);
+        expect(http.request).not.toHaveBeenCalled();
+        return;
+      }
+      const { path } = (http.request as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(resolvedPath(path)).toMatch(/^\/api\/v1\/api-keys\/[^/?#]+\/rotate$/);
+      expect(path).not.toMatch(/[?#]/);
+    });
+  });
+
   describe('rotate', () => {
     it('sends POST /api/v1/api-keys/:id/rotate with gracePeriodHours', async () => {
       (http.request as ReturnType<typeof vi.fn>).mockResolvedValue({

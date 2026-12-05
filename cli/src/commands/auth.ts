@@ -4,7 +4,8 @@
  *   auth login            browser login: approve this terminal in the portal (default)
  *   auth login --key K    store a key created in the portal
  *   auth login --paste    prompt for a key instead of opening the browser
- *   auth status           the stored key, where it lives, and when it expires
+ *   auth login --verbose  also print the key's path, company id, access and expiry
+ *   auth status           the stored key, where it lives, its access, and when it expires
  *   auth refresh          extend a CLI key to 90 days from now
  *   auth logout / whoami
  *
@@ -33,7 +34,8 @@ import {
 } from '../utils/config';
 import { PORTAL_URL, failWith } from '../utils/client';
 import { openInBrowser } from '../utils/browser';
-import { success, error, info, warn, keyValue, header } from '../utils/output';
+import { success, error, info, warn, keyValue, header, line } from '../utils/output';
+import { isJsonMode } from '../utils/envelope';
 import { storeOrPrintKey } from './signup';
 import { CLI_CLIENT_HEADERS } from '../version';
 import { cliInvocation } from '../utils/invocation';
@@ -63,14 +65,50 @@ export function describeExpiry(expiresAt: string | null | undefined, now: Date =
   return `${date} (in ${days} day${days === 1 ? '' : 's'})`;
 }
 
+/**
+ * Whole minutes a code lasts, from the expiry the server sent at start.
+ * 10 (the server's window) when the expiry is missing or unreadable.
+ */
+export function codeLifetimeMinutes(expiresAt: string | null | undefined, startedAt: number): number {
+  const at = expiresAt ? Date.parse(expiresAt) : NaN;
+  if (!Number.isFinite(at) || at <= startedAt) return 10;
+  return Math.max(1, Math.round((at - startedAt) / 60_000));
+}
+
+/**
+ * The expiry line. The code's lifetime is said here and nowhere else: two
+ * codes ran out unapproved on 2026-10-16 because nothing said how long one
+ * lasts, and the waiting screen stays one line. Exported for tests.
+ */
+export function expiredCodeMessage(lifetimeMinutes = 10): string {
+  const span = `${lifetimeMinutes} minute${lifetimeMinutes === 1 ? '' : 's'}`;
+  return `The code expired before it was approved. Codes last ${span}. Run "${cliInvocation()} auth login" again.`;
+}
+
+/**
+ * Server text for one terminal line: control characters (escape sequences,
+ * newlines) dropped, length capped. A company name is whatever its owner typed.
+ */
+export function terminalSafe(value: string | null | undefined, max = 120): string {
+  // eslint-disable-next-line no-control-regex -- strips C0/C1 control characters on purpose
+  return (value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim().slice(0, max);
+}
+
+/** "Logged in as owner@acme.example. Company: Acme Roofing LLC". Exported for tests. */
+export function loggedInLine(r: { email?: string; companyName?: string; companyId: string }): string {
+  const email = terminalSafe(r.email);
+  const company = terminalSafe(r.companyName) || r.companyId;
+  return `Logged in${email ? ` as ${email}` : ''}. Company: ${company}`;
+}
+
 /** What to tell the user when the device login stops. Exported for tests. */
-export function deviceLoginRefusal(err: unknown): string | null {
+export function deviceLoginRefusal(err: unknown, lifetimeMinutes = 10): string | null {
   if (!(err instanceof DeleganceError)) return null;
   switch (err.reason) {
     case 'access_denied':
       return 'The request was denied in the portal. Nothing was stored.';
     case 'expired':
-      return `The code expired before it was approved. Run "${cliInvocation()} auth login" again.`;
+      return expiredCodeMessage(lifetimeMinutes);
     case 'already_collected':
       return `This login was already used. Run "${cliInvocation()} auth login" again.`;
     default:
@@ -134,9 +172,18 @@ async function loginWithKey(apiKey: string, skipVerify: boolean): Promise<void> 
   }
 }
 
-async function loginWithBrowser(openBrowser: boolean): Promise<void> {
+/**
+ * The browser login, shaped like `gh auth login` and `treg login`: open the
+ * browser, print the link only as the fallback, one code line, one spinner,
+ * one result line. The portal returns a signed-out visitor to the link after
+ * sign-in (proxy.ts portalLoginTarget), so nobody reopens it by hand.
+ * `verbose` adds where the key went, its company id, access and expiry
+ * (always in --json messages, which carried them before 2026-11).
+ */
+async function loginWithBrowser(openBrowser: boolean, verbose: boolean): Promise<void> {
   const login = createDeviceLogin({ baseUrl: getBaseUrl(), headers: CLI_CLIENT_HEADERS });
   const device = newDeviceSecret();
+  const startedAt = Date.now();
 
   let start;
   try {
@@ -150,16 +197,20 @@ async function loginWithBrowser(openBrowser: boolean): Promise<void> {
     failWith('Could not start the login', err);
   }
 
-  console.log();
-  info('Approve this terminal in the Delegance portal:');
-  console.log(`  ${start.verificationUriComplete}`);
-  console.log();
-  info(`Check that the page shows this code: ${start.userCode}`);
-  info('If the portal asks you to sign in first, open the link again after you sign in.');
-  if (openBrowser && process.stdout.isTTY) openInBrowser(start.verificationUriComplete);
-  console.log();
+  const lifetime = codeLifetimeMinutes(start.expiresAt, startedAt);
+  const opened = openBrowser && process.stdout.isTTY && openInBrowser(start.verificationUriComplete);
+  if (opened) {
+    line('Opening your browser to sign in…');
+    line("If it doesn't open, visit:");
+  } else {
+    line('Open this link to sign in:');
+  }
+  line(`  ${start.verificationUriComplete}`);
+  line();
+  line(`  Check that your browser shows this code:  ${start.userCode}`);
+  line();
 
-  const spinner = ora('Waiting for approval in the portal (Ctrl-C to cancel)...').start();
+  const spinner = ora('Waiting for approval…').start();
   try {
     const expiresIn = Date.parse(start.expiresAt) - Date.now();
     const result = await login.waitForKey(start.loginId, device.secret, {
@@ -168,23 +219,26 @@ async function loginWithBrowser(openBrowser: boolean): Promise<void> {
       intervalMs: Math.max(1, start.interval || 5) * 1000,
     });
     if (result.status !== 'ready') {
-      spinner.fail('The code expired before it was approved.');
-      info(`Run "${cliInvocation()} auth login" again.`);
+      spinner.stop();
+      error(expiredCodeMessage(lifetime));
       process.exit(1);
     }
     spinner.stop();
     const stored = storeOrPrintKey(result.apiKey, (k) => storeApiKey(k, { expiresAt: result.expiresAt }));
     setConfig('defaultCompanyId', result.companyId);
-    if (stored) success(`Signed in. API key ${maskApiKey(result.apiKey)} saved to ${getCredentialsPath()}`);
-    keyValue({
-      Company: result.companyId,
-      Access: result.scopes.join(', ') || 'read',
-      Expires: describeExpiry(result.expiresAt),
-    });
-    info('The key stays valid while you use it; 90 days without use and it expires.');
+    success(loggedInLine(result));
+    if (verbose || isJsonMode()) {
+      if (stored) info(`API key ${maskApiKey(result.apiKey)} saved to ${getCredentialsPath()}`);
+      keyValue({
+        'Company ID': result.companyId,
+        Access: result.scopes.join(', ') || 'read',
+        Expires: describeExpiry(result.expiresAt),
+      });
+      info('The key stays valid while you use it; 90 days without use and it expires.');
+    }
   } catch (err) {
     spinner.stop();
-    const why = deviceLoginRefusal(err);
+    const why = deviceLoginRefusal(err, lifetime);
     if (why) {
       error(why);
       process.exit(1);
@@ -203,8 +257,9 @@ export function createAuthCommand(): Command {
     .option('-k, --key <apiKey>', 'Store this API key instead of signing in with the browser')
     .option('--paste', 'Prompt for an API key instead of signing in with the browser')
     .option('--no-browser', 'Print the approval link without opening a browser')
+    .option('--verbose', 'After a browser login, also show where the key is stored, its access and its expiry')
     .option('--skip-verify', 'With --key or --paste: store without verification (useful when API is not reachable)')
-    .action(async (options) => {
+    .action(async (options, command: Command) => {
       try {
         if (options.key) {
           await loginWithKey(String(options.key).trim(), Boolean(options.skipVerify));
@@ -215,6 +270,7 @@ export function createAuthCommand(): Command {
             {
               type: 'password',
               name: 'apiKey',
+              flag: '--key',
               message: 'Enter your API key:',
               mask: '*',
               validate: (input: string) => {
@@ -227,7 +283,9 @@ export function createAuthCommand(): Command {
           await loginWithKey(answers.apiKey, Boolean(options.skipVerify));
           return;
         }
-        await loginWithBrowser(options.browser !== false);
+        // `delegance -v auth login` (the root flag) counts too.
+        const verbose = Boolean(options.verbose || command?.optsWithGlobals?.().verbose);
+        await loginWithBrowser(options.browser !== false, verbose);
       } catch (err) {
         failWith('Authentication failed', err);
       }
@@ -250,12 +308,14 @@ export function createAuthCommand(): Command {
       const cached = fromEnv ? undefined : getConfigValue('apiKeyExpiresAt');
       let expiryLine = cached ? `${describeExpiry(cached)} (last known)` : 'Unknown (could not reach the server)';
       let origin: string | null = null;
+      let scopes: string[] | null = null;
       let refused: string | null = null;
 
       try {
         const client = new DeleganceClient({ apiKey, baseUrl: getBaseUrl(), headers: CLI_CLIENT_HEADERS, timeout: 5000, retries: 0 });
         const keyInfo = await client.auth.keyInfo();
         origin = keyInfo.origin;
+        scopes = Array.isArray(keyInfo.scopes) ? keyInfo.scopes : null;
         expiryLine = describeExpiry(keyInfo.expiresAt);
         if (!fromEnv) setStoredKeyExpiry(keyInfo.expiresAt);
       } catch (err) {
@@ -282,6 +342,8 @@ export function createAuthCommand(): Command {
         'API Key': maskApiKey(apiKey),
         'Source': fromEnv ? 'DELEGANCE_API_KEY' : getCredentialsPath(),
         ...(origin ? { 'Created by': origin === 'cli_login' ? 'browser login' : origin === 'cli_signup' ? 'CLI signup' : origin } : {}),
+        ...(getConfigValue('defaultCompanyId') ? { 'Company': getConfigValue('defaultCompanyId') } : {}),
+        ...(scopes && scopes.length ? { 'Access': scopes.join(', ') } : {}),
         'Expires': expiryLine,
         'Base URL': getBaseUrl(),
         'Config File': getConfigPath(),
@@ -333,6 +395,7 @@ export function createAuthCommand(): Command {
           {
             type: 'confirm',
             name: 'confirm',
+            flag: '--force',
             message: 'Are you sure you want to remove your credentials?',
             default: false
           }

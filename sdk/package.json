@@ -1,6 +1,6 @@
 {
   "name": "@delegance/sdk",
-  "version": "0.3.1",
+  "version": "0.4.1",
   "description": "Get commercial insurance quotes from your code: TypeScript SDK for the Delegance API (instant quotes, signup, policies, certificates)",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
@@ -43,6 +43,11 @@
   "author": "Delegance Inc.",
   "license": "MIT",
   "homepage": "https://portal.delegancebrokerage.com/docs/sdk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Delegance-Brokerage/cli.git",
+    "directory": "sdk"
+  },
   "bugs": {
     "email": "support@delegancebrokerage.com"
   },
@@ -58,8 +63,8 @@
     "typescript": "^6",
     "vitest": "^5.0.5",
     "eslint": "^10.13.0",
-    "@typescript-eslint/eslint-plugin": "~8.72.0",
-    "@typescript-eslint/parser": "~8.72.0"
+    "@typescript-eslint/eslint-plugin": "~8.73.0",
+    "@typescript-eslint/parser": "~8.73.0"
   },
   "peerDependencies": {
     "typescript": ">=4.7.0"
@@ -70,6 +75,7 @@
     }
   },
   "overrides": {
-    "esbuild": "^0.28.1"
+    "esbuild": "^0.28.1",
+    "minimatch": "^11.0.1"
   }
 }

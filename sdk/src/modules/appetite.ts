@@ -68,6 +68,14 @@ export interface CarrierAppetiteResult {
   allMatches: AppetiteMatch[];
   productsAvailable: string[];
   warnings: string[];
+  /**
+   * True when this carrier can price the request instantly: we are appointed
+   * with it, it is targeted or acceptable on a requested line, and its instant
+   * quote lane accepts that line today. An unchecked answer is false.
+   */
+  instant?: boolean;
+  /** The requested lines it can price instantly, as coverage type slugs (`general_liability`). */
+  instantLines?: string[];
 }
 
 export interface AppetiteMatchResult {
@@ -75,6 +83,10 @@ export interface AppetiteMatchResult {
   carrierResults: CarrierAppetiteResult[];
   suggestedCarriers: string[];
   warnings: string[];
+  /** True when at least one carrier can price the request instantly. */
+  instantAvailable?: boolean;
+  /** Every requested line at least one carrier can price instantly. */
+  instantLines?: string[];
   metadata: Record<string, unknown> & { validated?: boolean };
 }
 

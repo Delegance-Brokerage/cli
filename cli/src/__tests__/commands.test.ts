@@ -59,8 +59,8 @@ describe('command tree', () => {
 
   it('registers every top-level command', () => {
     expect(program.commands.map(c => c.name()).sort()).toEqual([
-      'appetite', 'ask', 'auth', 'billing', 'bind', 'bond', 'claim', 'coi', 'company', 'config', 'doc', 'feedback', 'keys',
-      'knowledge', 'lead', 'onboarding', 'pay', 'policy', 'quote', 'signup', 'sov', 'terms', 'usage', 'verify',
+      'agent-guide', 'appetite', 'ask', 'auth', 'billing', 'bind', 'bond', 'claim', 'coi', 'company', 'config', 'doc', 'feedback', 'keys',
+      'knowledge', 'lead', 'licensing', 'mcp', 'onboarding', 'pay', 'policy', 'quote', 'signup', 'sov', 'terms', 'usage', 'verify',
     ]);
   });
 
@@ -72,11 +72,12 @@ describe('command tree', () => {
     ['appetite', ['match', 'status']],
     ['lead', ['create']],
     ['doc', ['archive', 'list', 'reprocess', 'status', 'unarchive', 'upload', 'wait']],
-    ['quote', ['cancel', 'carriers', 'get', 'handoff', 'list', 'request', 'start', 'status', 'submit', 'wait']],
+    ['quote', ['cancel', 'carriers', 'get', 'handoff', 'indicative', 'list', 'needs', 'request', 'start', 'status', 'submit', 'wait']],
     ['bond', ['answer', 'quote', 'status']],
     ['claim', ['file', 'list', 'status']],
     ['terms', ['accept']],
     ['policy', ['cancel', 'cancellation', 'docs', 'expiring', 'get', 'list', 'sign']],
+    ['licensing', ['approve-fee', 'audit', 'doctor', 'licensee', 'receipt', 'receipts', 'renew', 'status', 'webhook']],
   ])('%s has its subcommands', (name, expected) => {
     expect(subcommands(program, name)).toEqual(expected);
   });
@@ -189,6 +190,11 @@ describe('replacementExpiryDays', () => {
     expect(replacementExpiryDays(undefined, now, ['read', 'write'])).toBeUndefined();
     expect(replacementExpiryDays(undefined, now, ['admin'])).toBeUndefined();
     expect(replacementExpiryDays(undefined, now, ['claims:write'])).toBeUndefined();
+    expect(replacementExpiryDays(undefined, now, ['licensing:read', 'licensing:write'])).toBeUndefined();
+  });
+
+  it('keeps a read-only licensing key non-expiring', () => {
+    expect(replacementExpiryDays(undefined, now, ['licensing:read'])).toBe('never');
   });
 
   it('carries the remaining lifetime, rounded up', () => {

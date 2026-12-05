@@ -5,38 +5,45 @@
  * Command-line interface for the Delegance Brokerage platform.
  *
  * Usage:
+ *   delegance agent-guide         # How an AI agent drives this CLI
+ *   delegance quote needs --coverage gl --json
+ *   delegance quote start --coverage gl ...   # real carrier quotes, no API key
  *   delegance auth login          # Authenticate with API key
- *   delegance company list        # List companies
- *   delegance doc upload file.pdf # Upload a document
  *   delegance appetite match ...  # Which carriers will write a risk
  */
 
-import chalk from 'chalk';
+import { CommanderError } from 'commander';
 import { createProgram } from '../program';
 import { installLastCommandRecorder } from '../utils/last-command';
-import { cliInvocation } from '../utils/invocation';
 import { reportUncaughtError } from '../support';
+import { installEnvelopeExit, commanderFailure, guessCommandFromArgv, throwOnParseErrors } from '../utils/entry';
+import { beginCommand, wantsJson } from '../utils/envelope';
+
+// Every exit, however a command ends, closes the --json envelope first.
+installEnvelopeExit();
 
 // An error no command caught gets the support line, not a bare stack trace.
 const onUncaught = (err: unknown) => process.exit(reportUncaughtError(err));
 process.on('uncaughtException', onUncaught);
 process.on('unhandledRejection', onUncaught);
 
+// Before parsing: a parse error (unknown option, missing flag) fires before
+// any command's preAction, and still owes a --json caller an envelope.
+const guessed = guessCommandFromArgv(process.argv);
+beginCommand(guessed, guessed !== 'mcp' && wantsJson(process.argv.includes('--json')));
+
 const program = createProgram();
+// Parse errors (unknown command or option, missing flag) become usage errors: exit 2, flag named.
+throwOnParseErrors(program);
 // Remembers the last command (name, exit code, trace id) for `delegance feedback --include-last`.
 installLastCommandRecorder(program);
-
-// Handle unknown commands
-program.on('command:*', () => {
-  console.error(chalk.red(`Unknown command: ${program.args.join(' ')}`));
-  console.log();
-  console.log(`Run "${cliInvocation()} --help" for a list of available commands.`);
-  process.exit(1);
-});
 
 // Show help if no command provided
 if (process.argv.length === 2) {
   program.outputHelp();
 }
 
-program.parse(process.argv);
+program.parseAsync(process.argv).catch((err: unknown) => {
+  if (err instanceof CommanderError) process.exit(commanderFailure(err));
+  process.exit(reportUncaughtError(err));
+});

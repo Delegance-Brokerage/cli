@@ -1,16 +1,23 @@
 /**
  * Appetite commands for the Delegance CLI
  *
- * Which carriers will write a risk. Needs an API key with the
- * `appetite:read` scope; `read` and `write` do not include it.
+ * Which carriers will write a risk. With no API key, `match` answers from the
+ * keyless tier (the live instant-carrier verdict, rate-limited per machine).
+ * With a key it runs the partner match, which needs the `appetite:read`
+ * scope; `read` and `write` do not include it. A key the server refuses, or
+ * one the partner match will not serve, falls back to the keyless tier.
  */
 
 import { Command } from 'commander';
 import ora from 'ora';
 import type { AppetiteMatchInput, AppetiteMatchResult } from '@delegance/sdk';
-import { getClient, failWith, positiveInt } from '../utils/client';
+import { getClient, failWith, failUsage, positiveInt } from '../utils/client';
+import { getApiKey } from '../utils/config';
+import { runKeylessAppetite } from './keyless-quote';
+import { EXIT, recordError } from '../utils/envelope';
 import { error, info, warn, table, json } from '../utils/output';
 import { cliInvocation } from '../utils/invocation';
+import { isPartnerMatchUnavailable, isRejectedKeyError, notePartnerMatchUnavailable, noteRejectedKeyFallback } from '../utils/rejected-key';
 
 function num(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -39,6 +46,17 @@ export function buildMatchInput(options: Record<string, string | string[] | unde
     propertyValue: num(options.propertyValue as string | undefined),
     minFit: options.minFit as AppetiteMatchInput['minFit'],
     topK: num(options.top as string | undefined),
+  };
+}
+
+/** The keyless appetite body from the match input. Exported for tests. */
+export function keylessAppetiteBody(input: AppetiteMatchInput): Record<string, unknown> {
+  return {
+    coverages: input.coverageTypes?.length ? input.coverageTypes : ['general_liability'],
+    state: input.state,
+    ...(input.businessDescription || input.industry ? { description: input.businessDescription ?? input.industry } : {}),
+    ...(input.naicsCode ? { naicsCode: input.naicsCode } : {}),
+    ...(input.annualRevenue !== undefined ? { annualRevenue: input.annualRevenue } : {}),
   };
 }
 
@@ -87,16 +105,35 @@ export function createAppetiteCommand(): Command {
       const input = buildMatchInput(options);
       const timeoutMs = positiveInt(options.timeout, '--timeout');
       if (!input.industry && !input.businessDescription && !input.naicsCode && !input.sicCode) {
-        error('Describe the business');
-        info('Pass one of --industry, --description, --naics, or --sic');
-        process.exit(1);
+        failUsage('Describe the business', ['--description'], 'Pass one of --industry, --description, --naics, or --sic');
+      }
+
+      // No key: the keyless tier answers with the live instant-carrier verdict.
+      if (!getApiKey()) {
+        await runKeylessAppetite(keylessAppetiteBody(input), { indicative: false });
+        return;
       }
 
       const client = getClient();
       const spinner = ora('Matching appetite...').start();
+      let start: Awaited<ReturnType<typeof client.appetite.match>>;
       try {
-        const start = await client.appetite.match(input);
-
+        start = await client.appetite.match(input);
+      } catch (err) {
+        // Only the start falls back: a refused key, or a key the partner match
+        // will not serve, must not block a keyless-tier command. A queued job
+        // that later 404s is that job's failure, reported below.
+        if (isRejectedKeyError(err) || isPartnerMatchUnavailable(err)) {
+          spinner.stop();
+          if (isRejectedKeyError(err)) noteRejectedKeyFallback(err);
+          else notePartnerMatchUnavailable(err);
+          await runKeylessAppetite(keylessAppetiteBody(input), { indicative: false });
+          return;
+        }
+        spinner.fail('Appetite match failed');
+        failWith('API error', err);
+      }
+      try {
         if (start.status === 'succeeded') {
           spinner.succeed('Match ready (cached)');
           if (options.json) json(start);
@@ -137,8 +174,8 @@ export function createAppetiteCommand(): Command {
           else printResult(job);
         } else if (job.status === 'failed') {
           spinner.fail(`Match failed: ${job.errorCode}${job.retryable ? ' (retryable)' : ''}`);
-          if (options.json) json(job);
-          process.exit(1);
+          recordError({ code: 'match_failed', message: `Match failed: ${job.errorCode}`, details: { job }, exitCode: EXIT.error });
+          process.exit(EXIT.error);
         } else {
           spinner.info(`Match ${job.status}`);
           if (options.json) json(job);

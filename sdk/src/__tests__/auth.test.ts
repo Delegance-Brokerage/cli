@@ -30,6 +30,15 @@ describe('DeviceLoginModule', () => {
     );
     const r = await new DeviceLoginModule(() => http).waitForKey('l1', 's', { intervalMs: 1, timeoutMs: 1000 });
     expect(r).toEqual({ status: 'ready', apiKey: 'dlg_x', keyPrefix: 'dlg_abcd1234', companyId: 'c1', scopes: ['read'], expiresAt: '2026-12-23T00:00:00Z' });
+    expect(r).not.toHaveProperty('email');
+  });
+
+  it('passes the approver email and company name through when the server sends them', async () => {
+    const { http } = mockHttp({
+      data: { apiKey: 'dlg_x', keyPrefix: 'dlg_abcd1234', companyId: 'c1', scopes: ['read'], expiresAt: null, email: 'owner@acme.example', companyName: 'Acme Co' },
+    });
+    const r = await new DeviceLoginModule(() => http).poll('l1', 's');
+    expect(r).toMatchObject({ status: 'ready', email: 'owner@acme.example', companyName: 'Acme Co' });
   });
 
   it('surfaces a denial instead of waiting', async () => {

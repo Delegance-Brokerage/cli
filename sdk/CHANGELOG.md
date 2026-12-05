@@ -9,6 +9,44 @@ date: the server keeps serving the older shape to clients that send the older
 
 ## Unreleased
 
+- `client.appetite` results say which carriers can price the request
+  instantly. Each `carrierResults[]` entry adds `instant` and `instantLines`,
+  and the result adds `instantAvailable` and `instantLines`. Lines use the
+  coverage type slugs (`general_liability`, `workers_comp`). The fields are
+  optional: a deployment that turns the marker off omits them.
+- `client.licensing` speaks Licensing API 2.0.0. `Renewal.status` is
+  `pending_approval`, `in_flight`, `action_needed`, `completed` or `canceled`.
+  `Renewal.note` says where a renewal stands, and `Renewal.actionNeeded`
+  (code, message, field, action) replaces `needsInput`. A renewal never
+  reports a failure: a hold reads `in_flight` with a note, and there is no
+  `failure` field. Event types are `renewal.pending_approval`,
+  `renewal.in_flight`, `renewal.action_needed`, `renewal.completed`,
+  `renewal.canceled` and `batch.completed`. The licensing module was never in
+  a published release, so this removes no published shape.
+
+## 0.4.1
+
+- `client.licensing.doctor()`: a self-check of a licensing integration with
+  your own key. It runs sandbox intake, readiness, the error paths, one
+  sandbox batch with the fee approval, the event feed, webhook deliveries
+  (pass `webhook.url`), receipts and cleanup, and returns a checklist. The
+  test batch sends no report email and nothing runs in live mode.
+- `QueueRenewalsInput.sandbox.report`: `false` queues a sandbox batch that
+  sends no batch report and stays out of the daily digest.
+- `startWebhookReceiver(port)`: a local receiver that answers 2xx only to a
+  delivery that verifies under every key it holds, for the doctor.
+- `LICENSING_QUESTION_SET_VERSION` and `LICENSING_ATTESTATION_SLUGS`.
+
+## 0.4.0 (2026-11-10)
+
+- `CarrierQuote.parts` (type `CarrierQuotePart`): the priced parts of a
+  multi-part quote, each with `part`, `label`, `limit`, `retention` and
+  `premium`. Management liability (Zurich Select Plus through Cowbell) prices
+  D&O, EPL, Fiduciary and Crime separately; the quote's `premium` is their
+  sum. Absent for single-line quotes and on older servers.
+- `instantQuotes.start()` accepts the management liability coverages:
+  `management_liability` (all four parts), or `executive_liability`,
+  `employment_practices`, `fiduciary_liability`, `crime` for one part.
 - `instantQuotes.start()` returns `wcMarket` (types `WcMarket`,
   `WcMarketState`) when workers' comp is requested: each insured state's
   workers' comp market, and whether a private WC price was requested. When

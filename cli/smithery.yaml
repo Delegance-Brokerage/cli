@@ -1,0 +1,21 @@
+# Smithery (smithery.ai) listing for the Delegance MCP server.
+# Local stdio server from the npm package; quotes need no API key.
+# Prepared, not published: see docs/features/keyless-quote-tier.md, "Distribution".
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      apiKey:
+        type: string
+        description: >-
+          Optional Delegance API key. Quotes (appetite, indicative, real carrier
+          quotes) need none. A key is needed for certificates of insurance,
+          policies and claims. Get one with: npx -y @delegance/cli signup
+  commandFunction: |-
+    (config) => ({
+      command: 'npx',
+      args: ['-y', '@delegance/cli', 'mcp'],
+      env: config.apiKey ? { DELEGANCE_API_KEY: config.apiKey, DELEGANCE_AGENT: 'smithery' } : { DELEGANCE_AGENT: 'smithery' }
+    })
+  exampleConfig: {}

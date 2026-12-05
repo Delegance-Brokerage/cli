@@ -211,6 +211,7 @@ export type {
   WcMarketState,
   InstantSubmitResult,
   CarrierQuote,
+  CarrierQuotePart,
   InstantQuoteStatus,
   WithheldCarrier,
   BindRequestResult,
@@ -226,6 +227,84 @@ export { BondsModule } from './modules/bonds';
 export type { StartBondQuoteInput, BondToolResult } from './modules/bonds';
 export { ClaimsModule } from './modules/claims';
 export type { ClaimSummary, FileClaimInput } from './modules/claims';
+
+export {
+  LicensingModule,
+  LICENSING_STATEMENT_VERSION,
+  LICENSING_MAX_BULK,
+  LICENSING_ATTESTATION_DETAIL_VERSION,
+  LICENSING_STRUCTURED_DETAIL_SLUGS,
+  LICENSING_QUESTION_SET_VERSION,
+  LICENSING_ATTESTATION_SLUGS,
+} from './modules/licensing';
+export { runLicensingDoctor, DOCTOR_CHECKS, DOCTOR_EVENT_TYPES } from './modules/licensing-doctor';
+export { startWebhookReceiver, verifiesUnderAll } from './utils/webhook-receiver';
+export type { WebhookReceiver } from './utils/webhook-receiver';
+export type {
+  DoctorCheck,
+  DoctorCheckId,
+  DoctorOptions,
+  DoctorReport,
+  DoctorStatus,
+  DoctorReceivedWebhook,
+  DoctorWebhookOptions,
+} from './modules/licensing-doctor';
+export type {
+  DesignatedProducer,
+  BiographicAnswers,
+  IdentityLinkSent,
+  LicensingMode,
+  LicenseeType,
+  LicenseLine,
+  RenewalStatus,
+  RenewalStep,
+  SandboxScenario,
+  LicensingEventType,
+  WebhookDeliveryStatus,
+  ReadinessBlockerCode,
+  AttestationDetail,
+  AttestationAnswer,
+  AttestationInput,
+  AttestationSigned,
+  ConsentInput,
+  CreateLicenseeInput,
+  UpdateLicenseeInput,
+  CreateLicenseesOptions,
+  PageOptions,
+  ListLicenseesOptions,
+  ListRenewalsOptions,
+  ListReceiptsOptions,
+  QueueRenewalsInput,
+  CreateWebhookInput,
+  ListEventsOptions,
+  Page,
+  Licensee,
+  BulkLicenseeResult,
+  BulkLicenseeResponse,
+  ReadinessBlocker,
+  Readiness,
+  Renewal,
+  QueueRenewalsResult,
+  Batch,
+  Receipt,
+  WebhookEndpoint,
+  CreatedWebhookEndpoint,
+  WebhookDelivery,
+  BatchSummary,
+  LicensingEvent,
+  EventsPage,
+  LicensingAuditEventType,
+  LicensingFeedEventType,
+  AuditEntry,
+  AuditPage,
+  AttestationVersion,
+} from './modules/licensing';
+export {
+  verifyWebhookSignature,
+  WEBHOOK_SIGNATURE_HEADER,
+  DEFAULT_WEBHOOK_TOLERANCE_SEC,
+} from './utils/webhook-signature';
+export type { VerifyWebhookSignatureInput } from './utils/webhook-signature';
 
 export { FeedbackModule, FEEDBACK_MESSAGE_MAX } from './modules/feedback';
 export type { FeedbackType, FeedbackContext, SubmitFeedbackInput } from './modules/feedback';

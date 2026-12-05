@@ -72,6 +72,12 @@ export interface InstantSession {
   decision: string;
   eligibleCarriers: { carrierId: string; name: string }[];
   questions: InstantQuestion[];
+  /**
+   * Carriers that need an underwriter before they quote this business. They
+   * are not in `eligibleCarriers`, their statement is not in `questions`, and
+   * the submit sends their lines to a broker. Show `message` as written.
+   */
+  underwriterReview?: { carriers: { carrierId: string; name: string }[]; message: string };
   /** Present only when workers' comp was requested. Absent on older servers. */
   wcMarket?: WcMarket;
 }
@@ -187,6 +193,27 @@ export interface CarrierQuote {
    * cannot be bound. Absent on older servers and on every real offer.
    */
   withheld?: boolean;
+  /**
+   * The priced parts of a multi-part quote. Management liability (Zurich
+   * Select Plus through Cowbell) prices D&O, EPL, Fiduciary and Crime
+   * separately; `premium` on the quote is their sum. Absent for single-line
+   * quotes and on older servers.
+   */
+  parts?: CarrierQuotePart[];
+}
+
+/** One priced part of a multi-part quote. */
+export interface CarrierQuotePart {
+  /** Carrier part key, e.g. `ZSP_DNO`. */
+  part: string;
+  /** `D&O`, `EPL`, `Fiduciary` or `Crime`. */
+  label: string;
+  /** Limit in dollars, or null when the carrier sent none. */
+  limit: number | null;
+  /** Retention (the part's deductible) in dollars; 0 means none. */
+  retention: number | null;
+  /** Annual premium for this part in dollars. */
+  premium: number | null;
 }
 
 /** A carrier the submit did not send to, and why. */

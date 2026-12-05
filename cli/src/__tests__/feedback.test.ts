@@ -133,10 +133,13 @@ describe('delegance feedback without a TTY', () => {
     expect(r.out).toContain('fb-123');
   });
 
-  it('--json prints only the id', async () => {
+  it('--json prints one envelope carrying only the id', async () => {
     setTTY(false);
+    const stdout: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation(((s: string) => { stdout.push(String(s)); return true; }) as never);
     const r = await run(['feedback', 'dark mode please', '--type', 'idea', '--json']);
-    expect(JSON.parse(r.out)).toEqual({ id: 'fb-123' });
+    expect(r.out).toBe('');
+    expect(JSON.parse(stdout.join(''))).toEqual({ ok: true, schema: 'delegance.cli.v1', command: 'feedback', data: { id: 'fb-123' } });
     expect(submit.mock.calls[0][0].type).toBe('idea');
   });
 });

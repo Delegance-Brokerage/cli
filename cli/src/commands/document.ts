@@ -8,7 +8,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { glob } from 'glob';
 import { type DocumentType, type DocumentStatus } from '@delegance/sdk';
-import { getClient, getCompanyId, failWith } from '../utils/client';
+import { getClient, getCompanyId, failWith, failUsage } from '../utils/client';
+import { getApiKey } from '../utils/config';
+import { keylessRecordFor, runKeylessUpload } from './keyless-quote';
 import { 
   success, error, info, warn, table, json, header, keyValue,
   formatDate, formatFileSize, formatStatus 
@@ -38,8 +40,17 @@ export function createDocumentCommand(): Command {
     .option('--external-id <id>', 'External ID for reference')
     .option('-w, --wait', 'Wait for extraction to complete')
     .option('--timeout <ms>', 'Timeout for waiting (default: 120000)', '120000')
+    .option('-q, --quote <quoteId>', 'Attach to a keyless quote (no API key; 5 files a quote, 10 MB each)')
     .option('--json', 'Output as JSON')
     .action(async (filePatterns: string[], options) => {
+      // Keyless: a document in service of a quote this machine started.
+      if (options.quote && keylessRecordFor(options.quote)) {
+        await runKeylessUpload(filePatterns, options.quote, options.type);
+        return;
+      }
+      if (!getApiKey()) {
+        failUsage('Without an API key, a document can only go on a keyless quote. Pass --quote <quoteId> from "quote start".', ['--quote']);
+      }
       const companyId = getCompanyId(options);
       const client = getClient();
 

@@ -145,7 +145,7 @@ describe('refusedStatementLines', () => {
 describe('quote table ordering (spec visual treatment)', () => {
   it('puts bindable offers first, cheapest first, unpriced last', () => {
     const rows = sortQuoteRows(DEMO_STATUS.carrierQuotes);
-    expect(rows.map((r) => r.carrier)).toEqual(['Carrier A', 'Carrier B', 'Carrier C', 'Carrier D']);
+    expect(rows.map((r) => r.carrier)).toEqual(['Carrier A', 'Carrier B', 'Carrier C', 'Carrier B']);
     expect(cheapestBindable(rows)?.opportunityId).toBe('demo-1');
     expect(summarizeStatus(DEMO_STATUS)).toBe('3 of 4 carriers priced, 1 declined');
   });

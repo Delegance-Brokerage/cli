@@ -54,7 +54,7 @@ describe('HttpClient', () => {
         'Bearer dlg_abcdefgh_sk_abcdefghijklmnopqrstuvwxyz012345'
       );
       expect(opts.headers['Content-Type']).toBe('application/json');
-      expect(opts.headers['User-Agent']).toBe('delegance-sdk/0.3.1');
+      expect(opts.headers['User-Agent']).toBe('delegance-sdk/0.4.1');
     });
 
     it('sends JSON body on POST', async () => {
@@ -220,6 +220,24 @@ describe('HttpClient', () => {
       } catch (e) {
         expect((e as DeleganceError).traceId).toBe('trace-123');
       }
+    });
+
+    it('falls back to the x-delegance-trace-id header when the body has no JSON', async () => {
+      fetchSpy.mockResolvedValue(new Response('<html>Bad Gateway</html>', {
+        status: 404,
+        headers: { 'x-delegance-trace-id': 'trace-hdr' },
+      }));
+      const http = new HttpClient(makeConfig({ retries: 0 }));
+      await expect(http.request({ method: 'GET', path: '/test' })).rejects.toMatchObject({ traceId: 'trace-hdr' });
+    });
+
+    it('prefers the body trace id over the header', async () => {
+      fetchSpy.mockResolvedValue(new Response(JSON.stringify({ message: 'Missing', traceId: 'trace-body' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json', 'x-delegance-trace-id': 'trace-hdr' },
+      }));
+      const http = new HttpClient(makeConfig({ retries: 0 }));
+      await expect(http.request({ method: 'GET', path: '/test' })).rejects.toMatchObject({ traceId: 'trace-body' });
     });
   });
 

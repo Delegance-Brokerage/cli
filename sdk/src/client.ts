@@ -51,6 +51,7 @@ import { PaymentsModule } from './modules/payments';
 import { BondsModule } from './modules/bonds';
 import { ClaimsModule } from './modules/claims';
 import { FeedbackModule } from './modules/feedback';
+import { LicensingModule } from './modules/licensing';
 import { TermsModule } from './modules/terms';
 import { SignupModule } from './modules/signup';
 import { AuthModule, DeviceLoginModule } from './modules/auth';
@@ -117,6 +118,9 @@ export class DeleganceClient {
   public readonly feedback: FeedbackModule;
   public readonly terms: TermsModule;
 
+  /** Licensing renewals for partners: licensees, renewals, receipts, webhooks, events */
+  public readonly licensing: LicensingModule;
+
   /** The calling key: info and refresh */
   public readonly auth: AuthModule;
 
@@ -162,6 +166,7 @@ export class DeleganceClient {
     this.feedback = new FeedbackModule(this.http);
     this.auth = new AuthModule(this.http);
     this.terms = new TermsModule(this.http);
+    this.licensing = new LicensingModule(this.http);
   }
 
   /**

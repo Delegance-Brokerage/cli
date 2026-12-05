@@ -10,8 +10,13 @@ import {
   RateLimitError,
   ValidationError,
 } from '@delegance/sdk';
-import { describeApiError, failWith, getClient, PORTAL_URL } from '../utils/client';
+import { cliClientHeaders, describeApiError, failWith, getClient, PORTAL_URL } from '../utils/client';
 import { reportUncaughtError } from '../support';
+import { errorTailLines, printErrorTail } from '../utils/render-error';
+import { KeylessApiError } from '../utils/keyless';
+import { noteTraceId } from '../utils/last-command';
+
+vi.mock('../utils/last-command', () => ({ noteTraceId: vi.fn() }));
 import * as output from '../utils/output';
 
 vi.mock('conf', () => {
@@ -33,15 +38,15 @@ vi.mock('../utils/config', async (importOriginal) => ({
 }));
 
 describe('getClient with no credentials', () => {
-  it('exits 1 with signup and login hints, not a stack trace', () => {
+  it('exits 3 (needs a key) with signup and login hints, not a stack trace', () => {
     const errorSpy = vi.spyOn(output, 'error').mockImplementation(() => {});
     const infoSpy = vi.spyOn(output, 'info').mockImplementation(() => {});
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
       throw new Error(`exit ${code}`);
     }) as never);
     try {
-      expect(() => getClient()).toThrow('exit 1');
-      expect(errorSpy).toHaveBeenCalledWith('Not authenticated');
+      expect(() => getClient()).toThrow('exit 3');
+      expect(errorSpy).toHaveBeenCalledWith('Needs an API key');
       const hints = infoSpy.mock.calls.map((c) => String(c[0])).join('\n');
       expect(hints).toContain('delegance signup');
       expect(hints).toContain('delegance auth login');
@@ -54,10 +59,59 @@ describe('getClient with no credentials', () => {
 });
 
 describe('describeApiError', () => {
-  it('points a 501 at the portal and keeps the server message and trace', () => {
-    const out = describeApiError(new NotImplementedError('Quote submission is not currently available.', 'tr-1'));
-    expect(out.message).toBe('Quote submission is not currently available. (trace tr-1)');
+  it('points a 501 at the portal and keeps the server message; the trace prints on its own line', () => {
+    const err = new NotImplementedError('Quote submission is not currently available.', 'tr-1');
+    const out = describeApiError(err);
+    expect(out.message).toBe('Quote submission is not currently available.');
     expect(out.hint).toContain(PORTAL_URL);
+    expect(errorTailLines(err)[0]).toBe('Trace: tr-1');
+  });
+
+  it('says plainly when a request never reached Delegance: the connection failed before sending', () => {
+    const refused = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }) });
+    const lines = errorTailLines(refused);
+    expect(lines[0]).toBe('No trace id: the request did not reach Delegance.');
+    expect(lines[1]).toMatch(/feedback .*--include-last/);
+    const dns = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' }) });
+    expect(errorTailLines(dns)[0]).toBe('No trace id: the request did not reach Delegance.');
+  });
+
+  it('never claims a request missed Delegance from a missing trace id alone', () => {
+    // A connection reset after the server acted looks the same as no trace.
+    expect(errorTailLines(new TypeError('fetch failed'))[0])
+      .toBe('No trace id: no answer came back, so the request may have reached Delegance.');
+    const reset = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('socket'), { code: 'ECONNRESET' }) });
+    expect(errorTailLines(reset)[0]).toBe('No trace id: no answer came back, so the request may have reached Delegance.');
+  });
+
+  it('keeps an unknown write outcome unknown even when its last retry was refused before sending', () => {
+    const refused = Object.assign(new Error('connect'), { code: 'ECONNREFUSED' });
+    const err = new OutcomeUnknownError('POST /v1/quotes: the connection failed', 'POST', '/v1/quotes', false, refused);
+    expect(errorTailLines(err)[0]).toBe('No trace id: no answer came back, so the request may have reached Delegance.');
+  });
+
+  it('does not claim a request missed Delegance when an HTTP error came back without a trace id', () => {
+    expect(errorTailLines(new DeleganceError('boom', 500))[0]).toBe('No trace id: Delegance answered without one.');
+    expect(errorTailLines(new KeylessApiError(429, { code: 'rate_limited' }))[0]).toBe('No trace id: Delegance answered without one.');
+    // A write timeout may have run: the tail must not say it never arrived.
+    expect(errorTailLines(new OutcomeUnknownError('POST /v1/quotes: no response', 'POST', '/v1/quotes', true))[0])
+      .toBe('No trace id: no answer came back, so the request may have reached Delegance.');
+    expect(errorTailLines(new KeylessApiError(400, { code: 'x', traceId: 'tr-k' }))[0]).toBe('Trace: tr-k');
+  });
+
+  it('records the trace id on the last command when it prints the tail (a 422 never reaches failWith)', () => {
+    const err = new DeleganceError('Some answers need fixing', 422, 'trace-422-abcdef');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      printErrorTail(err);
+      expect(noteTraceId).toHaveBeenCalledWith('trace-422-abcdef');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('names the CLI first in its User-Agent so the server can tell it from a bare SDK', () => {
+    expect(cliClientHeaders()['User-Agent']).toMatch(/^delegance-cli\/\d+\.\d+\.\d+ delegance-sdk\/\d+\.\d+\.\d+ \(node /);
   });
 
   it('explains a 403 as a missing scope', () => {
@@ -72,8 +126,10 @@ describe('describeApiError', () => {
     expect(describeApiError(new RateLimitError('Slow down', 30)).hint).toBe('Rate limited. Retry in 30s.');
   });
 
-  it('passes other SDK errors through with their trace id', () => {
-    expect(describeApiError(new DeleganceError('boom', 500, 'tr-9')).message).toBe('boom (trace tr-9)');
+  it('passes other SDK errors through; the trace id goes to the tail', () => {
+    const err = new DeleganceError('boom', 500, 'tr-9');
+    expect(describeApiError(err).message).toBe('boom');
+    expect(errorTailLines(err)[0]).toBe('Trace: tr-9');
   });
 
   it('handles a non-Error throw', () => {

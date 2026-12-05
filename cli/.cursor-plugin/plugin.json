@@ -1,0 +1,10 @@
+{
+  "name": "delegance",
+  "description": "Business insurance for your agent: carrier quotes for general liability, workers comp, BOP and cyber, then binding, certificates of insurance, policies and claims. Runs the Delegance CLI as a local MCP server.",
+  "version": "0.4.2",
+  "author": { "name": "Delegance", "email": "support@delegancebrokerage.com" },
+  "homepage": "https://portal.delegancebrokerage.com/docs/cli",
+  "repository": "https://github.com/Delegance-Brokerage/cli",
+  "license": "MIT",
+  "keywords": ["insurance", "business-insurance", "quotes", "certificate-of-insurance", "mcp"]
+}

@@ -1,7 +1,7 @@
 {
   "name": "@delegance/cli",
-  "version": "0.3.4",
-  "description": "Get commercial insurance quotes from your terminal: the Delegance CLI for quotes, policies, and certificates. Works with AI coding agents.",
+  "version": "0.4.2",
+  "description": "Business insurance quotes for AI coding agents and the terminal: general liability, workers comp, BOP, cyber, professional liability. Real carrier quotes with no API key, certificates of insurance (COI), policies, claims. CLI plus MCP server.",
   "bin": {
     "delegance": "dist/bin/delegance.js"
   },
@@ -10,7 +10,11 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "server.json",
+    "smithery.yaml",
+    "skills",
+    "AGENTS.md"
   ],
   "publishConfig": {
     "access": "public"
@@ -29,36 +33,57 @@
   },
   "keywords": [
     "delegance",
-    "insurance",
-    "commercial-insurance",
+    "business-insurance",
+    "business insurance quote",
     "insurance-quote",
-    "brokerage",
-    "cli",
-    "command-line",
-    "cli-insurance-quote",
+    "commercial-insurance",
+    "certificate-of-insurance",
+    "certificate of insurance",
+    "coi",
+    "general-liability",
+    "workers-comp",
+    "workers-compensation",
+    "bop",
+    "cyber-insurance",
+    "professional-liability",
+    "small-business-insurance",
+    "insurance-api",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
     "ai-agent",
-    "mcp"
+    "claude-code",
+    "cursor",
+    "codex",
+    "agent-tools",
+    "cli",
+    "command-line"
   ],
   "author": "Delegance LLC",
   "license": "MIT",
   "homepage": "https://portal.delegancebrokerage.com/docs/cli",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Delegance-Brokerage/cli.git",
+    "directory": "cli"
+  },
   "bugs": {
     "email": "support@delegancebrokerage.com"
   },
   "dependencies": {
     "@delegance/sdk": "file:../sdk",
+    "@inquirer/core": "^11.2.1",
     "chalk": "^5.3.0",
     "cli-table3": "^0.6.3",
     "commander": "^12.0.0",
     "conf": "^12.0.0",
     "figures": "^6.0.1",
-    "glob": "^13.0.0",
-    "inquirer": "^9.2.12",
+    "glob": "^14.0.2",
+    "inquirer": "^13.4.3",
     "ora": "^9.4.1"
   },
   "devDependencies": {
     "@types/glob": "^9.0.0",
-    "@types/inquirer": "^9.0.7",
     "@types/node": "^20.10.0",
     "@typescript-eslint/eslint-plugin": "~6.15.0",
     "@typescript-eslint/parser": "~6.15.0",
@@ -71,6 +96,8 @@
     "node": ">=20.19.0"
   },
   "overrides": {
-    "esbuild": "^0.28.1"
-  }
+    "esbuild": "^0.28.1",
+    "minimatch": "^11.0.1"
+  },
+  "mcpName": "io.github.Delegance-Brokerage/delegance"
 }

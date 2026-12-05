@@ -28,6 +28,8 @@ export interface PendingSignup {
   deviceSecret: string;
   bootstrapKey: string;
   companyId: string;
+  /** The keyless quote this signup carried, if any; it stays keyless until the key is collected. */
+  carriedQuoteId?: string;
   email: string;
   baseUrl: string;
   createdAt: string;

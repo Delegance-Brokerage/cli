@@ -8,8 +8,11 @@ import { Command } from 'commander';
 import ora from 'ora';
 import inquirer from 'inquirer';
 import { getConfig, setConfig } from '../utils/config';
-import { getClient, failWith } from '../utils/client';
+import { getClient, failWith, failUsage } from '../utils/client';
+import { canPrompt } from '../utils/prompt-guard';
+import { cliInvocation } from '../utils/invocation';
 import { success, error, info, warn, header, keyValue, json } from '../utils/output';
+import { isJsonMode } from '../utils/envelope';
 
 export function createChatCommand(): Command {
   const chat = new Command('ask')
@@ -35,7 +38,9 @@ export function createChatCommand(): Command {
 
         spinner.succeed('Response received');
 
-        if (options.json) {
+        // isJsonMode, not options.json: the parent `ask` declares --json too
+        // and commander hands the flag to it.
+        if (isJsonMode()) {
           json(response);
         } else {
           console.log();
@@ -72,6 +77,7 @@ export function createChatCommand(): Command {
     .alias('i')
     .description('Start an interactive chat session')
     .action(async () => {
+      if (!canPrompt()) failUsage(`"ask session" needs a terminal. Ask one question with "${cliInvocation()} ask query <question> --json".`);
       const client = getClient();
       let conversationId: string | undefined;
 
@@ -143,6 +149,10 @@ export function createChatCommand(): Command {
         const response = await client.chat.ask(question);
 
         spinner.succeed('Response received');
+        if (isJsonMode()) {
+          json(response);
+          return;
+        }
         console.log();
         
         // Strip HTML tags for CLI display

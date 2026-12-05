@@ -42,7 +42,7 @@ export function parseScopes(raw: string | string[] | undefined): ApiKeyScope[] {
 }
 
 /** Scopes that force a key to expire (the server refuses 'never' for them). */
-const EXPIRING_SCOPES = new Set(['write', 'admin', 'claims:write']);
+const EXPIRING_SCOPES = new Set(['write', 'admin', 'claims:write', 'licensing:write']);
 
 export function isReadOnlyScopeSet(scopes: readonly string[]): boolean {
   return !scopes.some(s => EXPIRING_SCOPES.has(s));
