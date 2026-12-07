@@ -34,6 +34,7 @@ import { NonInteractiveError, flagFor, guardPrompts } from '../utils/prompt-guar
 import { commanderFailure, guessCommandFromArgv } from '../utils/entry';
 import { CommanderError } from 'commander';
 import inquirer from 'inquirer';
+import { resetKeylessStatusCache } from '../utils/keyless-status';
 
 interface Run { exitCode: number | null; stdout: string; stderr: string; envelope: any }
 
@@ -70,6 +71,9 @@ beforeEach(() => {
   key.value = undefined;
   resetEnvelopeState();
   setTTY(false);
+  // The keyless status probe a keyless refusal makes: offline, so it reads as off.
+  resetKeylessStatusCache();
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
 });
 afterEach(() => {
   vi.restoreAllMocks();

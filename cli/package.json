@@ -1,6 +1,6 @@
 {
   "name": "@delegance/cli",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Business insurance quotes for AI coding agents and the terminal: general liability, workers comp, BOP, cyber, professional liability. Real carrier quotes with no API key, certificates of insurance (COI), policies, claims. CLI plus MCP server.",
   "bin": {
     "delegance": "dist/bin/delegance.js"

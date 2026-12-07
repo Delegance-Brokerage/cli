@@ -61,6 +61,8 @@ describe('stdio MCP server', () => {
   });
 
   it('a servicing tool without a key answers api_key_required with the fix', async () => {
+    // The keyless status probe: off, so the refusal does not say quotes are free.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: { enabled: false } }), { status: 200 })));
     const res = await handleRpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'generate_coi', arguments: { policy_ids: ['p1'], holder: { name: 'GC' } } } });
     expect((res as any).result).toMatchObject({ isError: true, structuredContent: { error: { code: 'api_key_required', fix: 'npx -y @delegance/cli signup' } } });
   });
@@ -107,5 +109,27 @@ describe('stdio MCP server', () => {
   it('answers an unknown method with -32601 and ignores notifications', async () => {
     expect(await handleRpc({ jsonrpc: '2.0', id: 5, method: 'resources/list' })).toMatchObject({ error: { code: -32601 } });
     expect(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull();
+  });
+});
+
+describe('workflow_run parameters', () => {
+  it('passes JSON objects as JSON and lists as comma lists, never "[object Object]"', async () => {
+    const { workflowParamPairs } = await import('../mcp/tools');
+    const pairs = workflowParamPairs({
+      change: 'add_location',
+      details: { location_address: '1 Main St, Austin, TX' },
+      required_limits: { each_occurrence: 1000000 },
+      policies: ['pol_1', 'pol_2'],
+      days: 90,
+      skip: null,
+    });
+    expect(pairs).toEqual([
+      'change=add_location',
+      'details={"location_address":"1 Main St, Austin, TX"}',
+      'required_limits={"each_occurrence":1000000}',
+      'policies=pol_1,pol_2',
+      'days=90',
+    ]);
+    expect(pairs.join(' ')).not.toMatch(/object Object/);
   });
 });

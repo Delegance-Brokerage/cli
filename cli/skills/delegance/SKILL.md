@@ -78,6 +78,27 @@ npx -y @delegance/cli coi generate --policies <policyId> --holder-name "GC Build
 npx -y @delegance/cli policy list --json
 ```
 
+## Workflows and account actions
+
+```bash
+# Common jobs step by step. It runs the reads and stops before anything that acts;
+# data.next.command is the next command. Ask the user, then confirm that step.
+npx -y @delegance/cli workflow list --json
+npx -y @delegance/cli workflow run coi-for-contract --param holder="GC Builders LLC" --json
+# It stops at "review": mark it done only when the analyze result shows no gap.
+npx -y @delegance/cli workflow run coi-for-contract --done review --json
+npx -y @delegance/cli workflow run coi-for-contract --confirm save-check --json
+
+# Everything the Delegance connector does for the user's own company (API key):
+npx -y @delegance/cli actions --json
+npx -y @delegance/cli endorsement request add_location --details '{"location_address":"1 Main St, Austin, TX 78701"}' --json
+npx -y @delegance/cli team invite jane@example.com --role member --json
+```
+
+Workflows: get-insured, coi-for-contract, policy-change, renewal-review, switch-broker,
+bond, claim, add-teammate, pay-premium. An endorsement or a renewal acceptance is a
+request Delegance staff send to the carrier; never promise the user it is done.
+
 ## MCP
 
 `npx -y @delegance/cli mcp` runs the same tools as a stdio MCP server

@@ -3,10 +3,10 @@ import { currentAgent } from './utils/agent-detect';
 import { getInstallId } from './utils/install-id';
 
 /** Kept equal to package.json "version"; a unit test fails on drift. */
-export const CLI_VERSION = '0.4.2';
+export const CLI_VERSION = '0.5.0';
 
 /**
- * `delegance-cli/0.4.0 delegance-sdk/0.4.0 (node v22.1.0; linux) agent/claude-code`.
+ * `delegance-cli/0.5.0 delegance-sdk/0.5.0 (node v22.1.0; linux) agent/claude-code`.
  * The CLI token comes first: the quote outcome ledger reads only the first
  * product token to tell CLI traffic from a bare SDK caller.
  */

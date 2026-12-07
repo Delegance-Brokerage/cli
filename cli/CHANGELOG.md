@@ -8,6 +8,49 @@ for a new API version date and is announced here first. A release that can no
 longer work against the live API may be refused with HTTP 426 and an upgrade
 command (today that list holds only 0.2.x).
 
+## 0.5.0 (unpublished)
+
+Every customer action of the Delegance connector, and common jobs as
+workflows. Needs `@delegance/sdk` 0.5.0.
+
+- Account actions: one command per action for your own company, the same
+  actions and arguments as the Delegance Claude connector. `coverage` (search,
+  exclusions, explain, recommend, compare, scenario, costs, relationships),
+  `compliance` (check, wc-market), `legal search`, `endorsement` (request,
+  list, status), `renewal` (info, proposals), `bor` (status, sign), `team`
+  (list, invite, remove, role), `company` (profile, addresses, contacts,
+  update, add-subsidiary), `acord` (list, update), `doc` (types, fields,
+  details, toc, search, pages, correct), `coi` (analyze, history, check
+  save/list/get/rerun), `billing` (status, invoices, financing), `bond` (find,
+  suggest, requirements, scan), `quote` (coverages, questions, gaps),
+  `meeting schedule` and `portal`. Flags are the action's arguments in kebab
+  case; `--args-json` takes them all. `delegance actions` lists them.
+- `delegance workflow list|show|run|status|reset`: get-insured,
+  coi-for-contract, policy-change, renewal-review, switch-broker, bond, claim,
+  add-teammate, pay-premium. A run does the reads, stops before any step that
+  acts and prints its exact command; `--confirm <step>` runs it, and the next
+  run resumes. Progress is saved per account in `~/.delegance/workflows`.
+- `delegance whoami` (the same as `auth status`); `auth status --json` now
+  returns its fields as data.
+- `delegance quote approve` prints the portal page where a person approves a
+  held carrier quote.
+- `delegance mcp` serves one tool per account action (the connector's name and
+  arguments) plus `workflow_list` and `workflow_run`.
+- The commands reference documents every nested command.
+- `delegance login` signs you in with one command: it opens your browser,
+  you approve the terminal, and the key is stored. `auth login` still works
+  and takes the same flags (`--key`, `--paste`, `--no-browser`, `--verbose`,
+  `--skip-verify`). Once the server turns it on, a person with no Delegance
+  account creates one on the same browser page.
+- First run on a terminal: a command that needs a key asks "Sign in with your
+  browser? (Y/n)" instead of refusing. Yes signs you in and the command goes
+  on. Without a terminal, under `--json` or in CI nothing is asked: exit 3 and
+  the `api_key_required` envelope, as before.
+- The key-required refusal says "Quotes are free and need no key" only when
+  the server says its keyless quote tier is on (`GET /api/v1/keyless/status`,
+  1.5 s at most; any failure counts as off). The stdio MCP server's refusal
+  follows the same answer.
+
 ## 0.4.2 (2026-11-24)
 
 - A saved API key the server refuses no longer blocks a quote. `appetite

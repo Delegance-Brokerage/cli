@@ -239,7 +239,7 @@ describe('auth login (browser)', () => {
     sdk.start.mockRejectedValue(Object.assign(new DeleganceError('Not Found', 404), {}));
     const { out, exitCode } = await run('auth', 'login', '--no-browser');
     expect(exitCode).toBe(1);
-    expect(out).toContain('auth login --key');
+    expect(out).toContain('delegance login --key');
     expect(stored.calls).toEqual([]);
   });
 
@@ -257,7 +257,7 @@ describe('auth login (browser)', () => {
     sdk.waitForKey.mockResolvedValue({ status: 'pending' });
     const { out, exitCode } = await run('auth', 'login', '--no-browser');
     expect(exitCode).toBe(1);
-    expect(out).toContain('The code expired before it was approved. Codes last 10 minutes. Run "delegance auth login" again.');
+    expect(out).toContain('The code expired before it was approved. Codes last 10 minutes. Run "delegance login" again.');
     expect(stored.calls).toEqual([]);
     sdk.waitForKey.mockRejectedValue(Object.assign(new DeleganceError('gone', 410), { reason: 'expired' }));
     expect((await run('auth', 'login', '--no-browser')).out).toContain('Codes last 10 minutes.');
@@ -330,12 +330,52 @@ describe('auth status', () => {
     expect(out).toContain('browser login');
   });
 
-  it('names the company a login set as the default', async () => {
-    sdk.keyInfo.mockResolvedValue({ origin: 'cli_login', expiresAt: '2030-06-15T12:00:00.000Z' });
+  it('names the company the server reports for the key', async () => {
+    sdk.keyInfo.mockResolvedValue({ origin: 'cli_login', expiresAt: '2030-06-15T12:00:00.000Z', companyId: 'c0ffee00-0000-4000-8000-000000000001' });
     stored.config.defaultCompanyId = 'c0ffee00-0000-4000-8000-000000000001';
     const { out } = await run('auth', 'status');
     expect(out).toContain('Company');
     expect(out).toContain('c0ffee00-0000-4000-8000-000000000001');
+  });
+
+  /** The --json envelope's data: it goes to process.stdout, not console.log. */
+  async function statusJson(): Promise<Record<string, unknown>> {
+    let written = '';
+    const w = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => { written += chunk; return true; }) as never);
+    try {
+      await run('auth', 'status', '--json');
+    } finally {
+      w.mockRestore();
+    }
+    return JSON.parse(written).data;
+  }
+
+  it('reports the company the server says the key belongs to, never a stale saved default', async () => {
+    sdk.keyInfo.mockResolvedValue({ origin: 'portal', expiresAt: null, companyId: 'c-real' });
+    stored.config.defaultCompanyId = 'c-stale';
+    expect((await statusJson()).companyId).toBe('c-real');
+    const text = await run('auth', 'status');
+    expect(text.out).toContain('c-real');
+    expect(text.out).not.toContain('c-stale');
+  });
+
+  it('with DELEGANCE_API_KEY set and the server unreachable, names no company rather than the saved default', async () => {
+    sdk.keyInfo.mockRejectedValue(new Error('fetch failed'));
+    stored.config.defaultCompanyId = 'c-stale';
+    expect((await statusJson()).companyId).toBeNull();
+  });
+});
+
+describe('the account a workflow run belongs to', () => {
+  afterEach(() => { delete process.env.DELEGANCE_API_KEY; });
+
+  it('a DELEGANCE_API_KEY from the environment never takes the saved default company', async () => {
+    const { currentAccount } = await import('../commands/workflow');
+    stored.config.defaultCompanyId = 'c-stale';
+    process.env.DELEGANCE_API_KEY = 'dlg_abcd1234_sk_abcdefghijklmnopqrstuvwxyz012345';
+    expect(currentAccount()).toMatchObject({ companyId: null, keyPrefix: 'dlg_abcd1234' });
+    delete process.env.DELEGANCE_API_KEY;
+    expect(currentAccount()).toMatchObject({ companyId: 'c-stale', keyPrefix: 'dlg_abcd1234' });
   });
 });
 

@@ -111,7 +111,7 @@ export function createConfigCommand(): Command {
       clearCredentials();
       
       success('Configuration reset to defaults');
-      info(`You will need to run "${cliInvocation()} auth login" again`);
+      info(`You will need to run "${cliInvocation()} login" again`);
     });
 
   // Environment info

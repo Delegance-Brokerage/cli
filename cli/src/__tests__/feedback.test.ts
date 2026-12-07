@@ -147,10 +147,17 @@ describe('delegance feedback without a TTY', () => {
 describe('delegance feedback on a TTY', () => {
   it('prompts for the message when none is given', async () => {
     setTTY(true);
-    prompt.mockResolvedValue({ message: 'the table wraps badly' });
-    await run(['feedback']);
-    expect(prompt).toHaveBeenCalledTimes(1);
-    expect(submit.mock.calls[0][0].message).toBe('the table wraps badly');
+    // Signed in: with no key, a terminal first offers the browser sign-in
+    // (first-run-login.ts), since feedback is sent with the account's key.
+    process.env.DELEGANCE_API_KEY = API_KEY;
+    try {
+      prompt.mockResolvedValue({ message: 'the table wraps badly' });
+      await run(['feedback']);
+      expect(prompt).toHaveBeenCalledTimes(1);
+      expect(submit.mock.calls[0][0].message).toBe('the table wraps badly');
+    } finally {
+      delete process.env.DELEGANCE_API_KEY;
+    }
   });
 });
 

@@ -50,6 +50,7 @@ import { InstantQuotesModule } from './modules/instant-quotes';
 import { PaymentsModule } from './modules/payments';
 import { BondsModule } from './modules/bonds';
 import { ClaimsModule } from './modules/claims';
+import { ActionsModule } from './modules/actions';
 import { FeedbackModule } from './modules/feedback';
 import { LicensingModule } from './modules/licensing';
 import { TermsModule } from './modules/terms';
@@ -114,6 +115,9 @@ export class DeleganceClient {
   /** File and track claims (needs the claims:write scope) */
   public readonly claims: ClaimsModule;
 
+  /** Customer actions: endorsements, renewals, BOR, team, company facts, documents, coverage, COI checks */
+  public readonly actions: ActionsModule;
+
   /** Report a bug, an idea, or a question to Delegance */
   public readonly feedback: FeedbackModule;
   public readonly terms: TermsModule;
@@ -163,6 +167,7 @@ export class DeleganceClient {
     this.payments = new PaymentsModule(this.http);
     this.bonds = new BondsModule(this.http);
     this.claims = new ClaimsModule(this.http);
+    this.actions = new ActionsModule(this.http);
     this.feedback = new FeedbackModule(this.http);
     this.auth = new AuthModule(this.http);
     this.terms = new TermsModule(this.http);

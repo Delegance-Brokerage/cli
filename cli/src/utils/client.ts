@@ -22,6 +22,7 @@ import { cliCommandTier, keyRequiredError } from '../access-tiers';
 import { EXIT, currentCommand, recordError, type CliErrorInfo } from './envelope';
 import { KeylessApiError } from './keyless';
 import { NonInteractiveError } from './prompt-guard';
+import { cachedKeylessTierEnabled } from './keyless-status';
 
 export const PORTAL_URL = 'https://portal.delegancebrokerage.com';
 
@@ -29,16 +30,18 @@ export const PORTAL_URL = 'https://portal.delegancebrokerage.com';
  * The refusal for a command that needs a credential this machine lacks. The
  * tier comes from the shared table (lib/agent-access/access-tiers.ts): bind
  * and pay need a verified email, servicing needs an API key. Exits 3.
+ * "Quotes are free" appears only when the server said so: the root preAction
+ * asks /api/v1/keyless/status before a keyless run reaches here.
  */
 export function failKeyRequired(commandPath: string | null = currentCommand()): never {
   const tier = commandPath ? cliCommandTier(commandPath) : undefined;
   const npx = cliInvocation() === NPX_INVOCATION;
   const what = commandPath ? `"${commandPath}"` : 'This command';
-  const refusal = keyRequiredError(tier === 'identity' ? 'identity' : 'servicing', what, { npx });
+  const refusal = keyRequiredError(tier === 'identity' ? 'identity' : 'servicing', what, { npx, keylessQuotes: cachedKeylessTierEnabled() });
   recordError({ code: refusal.code, message: refusal.message, fix: refusal.command, exitCode: EXIT.auth, details: { tier: refusal.tier, docs: refusal.docs } });
   error(tier === 'identity' ? 'Needs a verified email' : 'Needs an API key');
   info(refusal.message);
-  info(`Have an API key? Run "${cliInvocation()} auth login", or set DELEGANCE_API_KEY.`);
+  info(`Run "${cliInvocation()} login" to sign in with your browser, or set DELEGANCE_API_KEY.`);
   process.exit(EXIT.auth);
 }
 
@@ -94,7 +97,7 @@ function describeKnownError(err: unknown): { message: string; hint?: string } {
   }
   if (err instanceof AuthenticationError) {
     if (err.reason === 'key_expired' || err.reason === 'key_membership_revoked') {
-      return { message: err.message, hint: `Run "${cliInvocation()} auth login" to sign in again.` };
+      return { message: err.message, hint: `Run "${cliInvocation()} login" to sign in again.` };
     }
     return { message: err.message, hint: `Check your key with "${cliInvocation()} auth status", or log in again.` };
   }
@@ -150,7 +153,7 @@ export function classifyError(err: unknown): Omit<CliErrorInfo, 'message' | 'hin
   }
   if (err instanceof DeleganceError) {
     const base = { traceId: err.traceId ?? undefined };
-    if (err instanceof AuthenticationError) return { ...base, code: 'auth_failed', exitCode: EXIT.auth, fix: `${cliInvocation()} auth login` };
+    if (err instanceof AuthenticationError) return { ...base, code: 'auth_failed', exitCode: EXIT.auth, fix: `${cliInvocation()} login` };
     if (err instanceof ForbiddenError) return { ...base, code: 'forbidden', exitCode: EXIT.auth };
     if (err instanceof RateLimitError) return { ...base, code: 'rate_limited', exitCode: EXIT.rateLimited, retryAfter: err.retryAfter ?? undefined };
     if (err instanceof NotFoundError) return { ...base, code: 'not_found', exitCode: EXIT.notFound };

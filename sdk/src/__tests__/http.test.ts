@@ -54,7 +54,7 @@ describe('HttpClient', () => {
         'Bearer dlg_abcdefgh_sk_abcdefghijklmnopqrstuvwxyz012345'
       );
       expect(opts.headers['Content-Type']).toBe('application/json');
-      expect(opts.headers['User-Agent']).toBe('delegance-sdk/0.4.1');
+      expect(opts.headers['User-Agent']).toBe('delegance-sdk/0.5.0');
     });
 
     it('sends JSON body on POST', async () => {

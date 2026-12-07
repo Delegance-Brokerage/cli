@@ -59,8 +59,9 @@ describe('command tree', () => {
 
   it('registers every top-level command', () => {
     expect(program.commands.map(c => c.name()).sort()).toEqual([
-      'agent-guide', 'appetite', 'ask', 'auth', 'billing', 'bind', 'bond', 'claim', 'coi', 'company', 'config', 'doc', 'feedback', 'keys',
-      'knowledge', 'lead', 'licensing', 'mcp', 'onboarding', 'pay', 'policy', 'quote', 'signup', 'sov', 'terms', 'usage', 'verify',
+      'acord', 'actions', 'agent-guide', 'appetite', 'ask', 'auth', 'billing', 'bind', 'bond', 'bor', 'claim', 'coi', 'company', 'compliance',
+      'config', 'coverage', 'doc', 'endorsement', 'feedback', 'keys', 'knowledge', 'lead', 'legal', 'licensing', 'login', 'mcp', 'meeting',
+      'onboarding', 'pay', 'policy', 'portal', 'quote', 'renewal', 'signup', 'sov', 'team', 'terms', 'usage', 'verify', 'whoami', 'workflow',
     ]);
   });
 
@@ -71,9 +72,14 @@ describe('command tree', () => {
     ['keys', ['create', 'list', 'revoke', 'rotate']],
     ['appetite', ['match', 'status']],
     ['lead', ['create']],
-    ['doc', ['archive', 'list', 'reprocess', 'status', 'unarchive', 'upload', 'wait']],
-    ['quote', ['cancel', 'carriers', 'get', 'handoff', 'indicative', 'list', 'needs', 'request', 'start', 'status', 'submit', 'wait']],
-    ['bond', ['answer', 'quote', 'status']],
+    ['doc', ['archive', 'correct', 'details', 'fields', 'list', 'pages', 'reprocess', 'search', 'status', 'toc', 'types', 'unarchive', 'upload', 'wait']],
+    ['quote', ['approve', 'cancel', 'carriers', 'coverages', 'gaps', 'get', 'handoff', 'indicative', 'list', 'needs', 'questions', 'request', 'start', 'status', 'submit', 'wait']],
+    ['bond', ['answer', 'find', 'quote', 'requirements', 'scan', 'status', 'suggest']],
+    ['team', ['invite', 'list', 'remove', 'role']],
+    ['endorsement', ['list', 'request', 'status']],
+    ['renewal', ['info', 'proposals']],
+    ['bor', ['sign', 'status']],
+    ['workflow', ['list', 'reset', 'run', 'show', 'status']],
     ['claim', ['file', 'list', 'status']],
     ['terms', ['accept']],
     ['policy', ['cancel', 'cancellation', 'docs', 'expiring', 'get', 'list', 'sign']],

@@ -30,6 +30,8 @@ export interface KeylessQuoteRecord {
   createdAt: string;
   /** Set once a signup carried this quote into an account. */
   claimedAt?: string;
+  /** The company that signup created: a keyless workflow run resumes only under its key. */
+  claimedCompanyId?: string;
 }
 
 const ID_RE = /^[0-9a-f-]{36}$/i;
@@ -71,7 +73,7 @@ export function latestUnclaimedQuote(env?: NodeJS.ProcessEnv): KeylessQuoteRecor
   return listKeylessQuotes(env).find((q) => !q.claimedAt) ?? null;
 }
 
-export function markQuoteClaimed(quoteId: string, env?: NodeJS.ProcessEnv): void {
+export function markQuoteClaimed(quoteId: string, companyId: string, env?: NodeJS.ProcessEnv): void {
   const record = loadKeylessQuote(quoteId, env);
-  if (record) saveKeylessQuote({ ...record, claimedAt: new Date().toISOString() }, env);
+  if (record) saveKeylessQuote({ ...record, claimedAt: new Date().toISOString(), claimedCompanyId: companyId }, env);
 }

@@ -21,8 +21,14 @@ import { STDIO_MCP_TOOL_TIERS, keyRequiredError, type AccessTier } from '../acce
 import { agentGuideData } from '../agent-guide';
 import { getApiKey, getBaseUrl } from '../utils/config';
 import { keylessPost, KeylessApiError } from '../utils/keyless';
+import { keylessTierEnabled } from '../utils/keyless-status';
 import { loadKeylessQuote, saveKeylessQuote } from '../utils/keyless-quotes';
 import { CLI_CLIENT_HEADERS } from '../version';
+import { ACTION_COMMANDS } from '../actions/catalog';
+import { GENERATED_ACTIONS } from '../actions/schemas.generated';
+import { WORKFLOWS } from '../workflows/definitions';
+import { WorkflowError, failedStep } from '../workflows/engine';
+import { runWorkflow } from '../commands/workflow';
 
 export interface ToolResult {
   content: Array<{ type: 'text'; text: string }>;
@@ -119,8 +125,9 @@ function keyedClient(): DeleganceClient | null {
   return apiKey ? new DeleganceClient({ apiKey, baseUrl: getBaseUrl(), headers: CLI_CLIENT_HEADERS }) : null;
 }
 
-function needKey(tool: string): ToolResult {
-  const r = keyRequiredError('servicing', `The ${tool} tool`, { npx: true });
+/** The refusal says quotes are free only when the server's keyless tier answered on. */
+async function needKey(tool: string): Promise<ToolResult> {
+  const r = keyRequiredError('servicing', `The ${tool} tool`, { npx: true, keylessQuotes: await keylessTierEnabled() });
   return fail({ code: r.code, message: r.message, fix: r.command, docs: r.docs });
 }
 
@@ -549,6 +556,88 @@ export const STDIO_TOOLS: ToolDef[] = [
     },
   },
 ];
+
+/**
+ * One tool per customer action: the hosted tool's name, description and
+ * argument schema, run for the key's company through the SDK. Servicing.
+ */
+const ACTION_TOOLS: ToolDef[] = ACTION_COMMANDS.map((c) => {
+  const g = GENERATED_ACTIONS[c.action];
+  return {
+    name: c.action,
+    title: g.title,
+    description: `${g.description} CLI: delegance ${c.path}.${c.acts ? ' This changes something; anything for a carrier goes to Delegance staff, who send it.' : ''} Servicing: needs an API key.`,
+    tier: 'servicing' as const,
+    inputSchema: g.inputSchema,
+    run: async (a: Record<string, unknown>) => {
+      const client = keyedClient();
+      if (!client) return needKey(c.action);
+      try { return ok((await client.actions.run(c.action, a ?? {})) as unknown as Record<string, unknown>); } catch (e) { return apiError(e); }
+    },
+  };
+});
+
+/**
+ * workflow_run's `params` as the `name=value` pairs `workflow run --param`
+ * takes. An object goes as JSON (the JSON parameters), an array of plain
+ * values as a comma list (the `{name...}` lists), null and undefined not at
+ * all. String() would turn an object into "[object Object]". Exported for tests.
+ */
+export function workflowParamPairs(params: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(params)) {
+    if (v === null || v === undefined) continue;
+    let text: string;
+    if (Array.isArray(v) && v.every((x) => x === null || typeof x !== 'object')) text = v.filter((x) => x !== null && x !== undefined).map(String).join(',');
+    else if (typeof v === 'object') text = JSON.stringify(v);
+    else text = String(v);
+    out.push(`${k}=${text}`);
+  }
+  return out;
+}
+
+const WORKFLOW_TOOLS: ToolDef[] = [
+  {
+    name: 'workflow_list',
+    title: 'List customer workflows',
+    description: 'Common jobs as step-by-step workflows (get insured, a COI for a contract, a policy change, a renewal review, switching brokers, a bond, a claim, adding a teammate, paying a premium), with their parameters and steps.',
+    tier: 'none',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => ok({ workflows: WORKFLOWS.map((w) => ({ name: w.name, title: w.title, summary: w.summary, params: w.params, steps: w.steps.map((s) => ({ id: s.id, kind: s.kind, title: s.title })) })) }),
+  },
+  {
+    name: 'workflow_run',
+    title: 'Run or resume a workflow',
+    description: 'Runs the read steps of a workflow, then stops before any step that acts (files, binds, pays, signs, invites, requests) and returns it as `next` with the exact command. Ask your user before you confirm a step that acts, then call again with confirm=<step id>. Mark a manual step done with done=<step id>. Progress is saved on this machine, so calling again resumes.',
+    tier: 'none',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', enum: WORKFLOWS.map((w) => w.name) },
+        params: { type: 'object', description: 'Workflow values, name -> value (see workflow_list). A JSON parameter (policy-change details, coi-for-contract required_limits) may be an object; a comma list may be an array.' },
+        confirm: { type: 'string', description: 'Run this step, which acts. Only after your user agrees.' },
+        done: { type: 'string', description: 'Mark this manual step done' },
+      },
+      required: ['name'],
+    },
+    run: async (a) => {
+      try {
+        const params = (a.params && typeof a.params === 'object' ? a.params : {}) as Record<string, unknown>;
+        const r = runWorkflow(String(a.name ?? ''), { param: workflowParamPairs(params), confirm: a.confirm as string | undefined, done: a.done as string | undefined });
+        // A failed step or a missing key is an error result, with the report for the retry.
+        const failed = failedStep(r);
+        if (failed) return fail({ code: 'workflow_step_failed', message: `Step "${failed.id}" of ${r.workflow} failed: ${failed.error?.message ?? failed.error?.code ?? 'see the step'}`, step: failed.id, report: r });
+        if (r.next?.needsLogin) return fail({ code: 'api_key_required', message: r.next.instruction, step: r.next.step, report: r });
+        return ok(r as unknown as Record<string, unknown>);
+      } catch (e) {
+        if (e instanceof WorkflowError) return fail({ code: e.code, message: e.message, ...(e.missing.length ? { missing: e.missing } : {}) });
+        return apiError(e);
+      }
+    },
+  },
+];
+
+STDIO_TOOLS.push(...WORKFLOW_TOOLS, ...ACTION_TOOLS);
 
 /** Tools whose names and tiers must equal STDIO_MCP_TOOL_TIERS. Exported for tests. */
 export function toolTierMismatches(): string[] {

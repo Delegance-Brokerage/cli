@@ -3,7 +3,7 @@
   "name": "io.github.Delegance-Brokerage/delegance",
   "title": "Delegance business insurance",
   "description": "Business insurance quotes with no API key: GL, workers comp, BOP, cyber. Bind, COIs, policies.",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "websiteUrl": "https://portal.delegancebrokerage.com/docs/cli",
   "repository": {
     "url": "https://github.com/Delegance-Brokerage/delegance-app",
@@ -15,7 +15,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@delegance/cli",
-      "version": "0.4.2",
+      "version": "0.5.0",
       "transport": { "type": "stdio" },
       "packageArguments": [
         { "type": "positional", "value": "mcp" }

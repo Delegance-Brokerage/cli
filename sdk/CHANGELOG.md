@@ -24,6 +24,16 @@ date: the server keeps serving the older shape to clients that send the older
   `renewal.canceled` and `batch.completed`. The licensing module was never in
   a published release, so this removes no published shape.
 
+## 0.5.0 (unpublished)
+
+- `client.actions`: the customer actions of the Delegance connector for your
+  own company (`POST /api/v1/actions/{name}`): endorsements, renewals, broker
+  of record, team, company facts, ACORD form data, document fields and pages,
+  coverage questions, COI requirement checks, invoices and financing, bond
+  discovery, meetings, the portal link. `run(name, args)` plus one named
+  method per action; `ACTION_NAMES` lists them. An action's own refusal
+  throws with `code: 'action_failed'`.
+
 ## 0.4.1
 
 - `client.licensing.doctor()`: a self-check of a licensing integration with

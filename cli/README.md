@@ -104,16 +104,16 @@ That table is the `--demo` sample. A real quote names the carriers. The best pri
 ## Sign in on an existing account
 
 ```bash
-delegance auth login
+delegance login
 ```
 
 It opens the portal, you approve the terminal there, and the key lands in `~/.delegance/credentials`. Other ways in:
 
-- `delegance auth login --no-browser` prints the approval link instead of opening a browser.
-- `delegance auth login --key <key>` stores a key you created in the portal.
+- `delegance login --no-browser` prints the approval link instead of opening a browser.
+- `delegance login --key <key>` stores a key you created in the portal.
 - `DELEGANCE_API_KEY=<key>` overrides the stored key for one shell.
 
-Keys from `signup` and `auth login` expire after 90 days without use. `delegance auth status` shows the date; `delegance auth refresh` extends it.
+Keys from `signup` and `login` expire after 90 days without use. `delegance auth status` shows the date; `delegance auth refresh` extends it.
 
 ## Use it from an AI agent
 
@@ -124,7 +124,7 @@ How the CLI behaves without a terminal:
 - It never waits on a prompt. With no TTY and no `--answers` file, `quote start` exits 1 with "No terminal to ask the questions in."
 - `--json` without `--answers` prints the session and its questions as JSON, then stops: `{ "submissionId", "sessionVersion", "questions": [...] }`.
 - `signup` without a TTY needs every field as a flag: `--email --business --first --last --industry --size --street --city --state --zip`.
-- `auth login` prints the approval link; a person approves it in the browser.
+- `login` prints the approval link; a person approves it in the browser.
 - Exit code `0` means success; `1` means an error. Errors print the server trace id.
 - In `--json` mode stdout stays parseable. Progress and hints go to stderr.
 
@@ -215,10 +215,62 @@ delegance ask "Does my GL policy cover products liability?"
 | `usage` | Billing-period usage, daily usage, rate limits |
 | `keys` | List and create API keys, rotate by replacement |
 | `config` | Local settings and profiles |
+| `licensing` | License renewals for producers (partner accounts): licensees, readiness, renew, receipts, webhooks |
+| `whoami` | Who this machine is signed in as (the same as `auth status`) |
+| `workflow` | Common jobs step by step: `workflow list`, `workflow run <name>`, `workflow status`, `workflow reset` |
+| `actions` | Every account action below, with its MCP tool |
+| `coverage` | Search your coverage and exclusions, explain a term, recommendations, compare options, costs, would a loss be covered |
+| `compliance` | Required coverages for a state, industry or contract; the workers' comp market by state |
+| `legal` | Search official statutes, regulations and agency guidance |
+| `endorsement` | Request a policy change (add a location, vehicle, insured or class), list and track requests |
+| `renewal` | What renews and when, and the proposals prepared for you |
+| `bor` | Broker of record status, and send the agreement for signature |
+| `team` | List teammates, invite one, change a role, remove one (owner or admin) |
+| `acord` | ACORD form data on file, and update it |
+| `meeting` | A link to book time with your broker |
+| `portal` | A link that opens the portal on a page |
 
 Every command and flag, generated from the CLI itself: [portal.delegancebrokerage.com/docs/cli/commands](https://portal.delegancebrokerage.com/docs/cli/commands). Run `delegance <command> --help` for the same list offline.
 
 `quote request`, `quote list`, `quote get`, `quote wait`, and `quote cancel` belong to the legacy partner queue. Submission there is not live; use `quote start`.
+
+## Workflows
+
+Common jobs as a chain of commands. `workflow run` runs the reads, stops before any step that acts (files, binds, pays, signs, invites, requests) and prints that exact command. Run it again to resume; `--confirm <step>` runs the step that acts, `--done <step>` marks something you did. Progress is saved in `~/.delegance/workflows`.
+
+```bash
+delegance workflow list
+delegance workflow run coi-for-contract --param holder="Acme GC" --param required_coverages=general_liability
+delegance workflow run coi-for-contract --done review       # only when the check shows no gap
+delegance workflow run coi-for-contract --confirm save-check
+```
+
+| Workflow | What it ends with |
+|---|---|
+| `get-insured` | Needs, an indicative price, real carrier quotes, compare, bind and pay |
+| `coi-for-contract` | The contract's requirements checked, gaps named, the certificate issued for the holder |
+| `policy-change` | A location, vehicle or employee change requested as an endorsement, and tracked |
+| `renewal-review` | What renews, the proposals, a comparison, and the page to accept |
+| `switch-broker` | The broker of record agreement sent for signature and confirmed |
+| `bond` | A bond found, quoted, answered and priced |
+| `claim` | A claim filed and tracked |
+| `add-teammate` | A teammate invited and their role set |
+| `pay-premium` | What is owed, a financing offer, and the checkout link |
+
+With `--json` every step returns one envelope with `data.next.command`, so an agent can drive the whole job.
+
+## Account actions
+
+Everything the Delegance Claude connector can do for your company, from the terminal, the SDK (`client.actions`) and `delegance mcp`, with an API key:
+
+```bash
+delegance team invite jane@example.com --role member
+delegance endorsement request add_location --details '{"location_address":"1 Main St, Austin, TX 78701"}'
+delegance coi analyze --holder-name "Acme GC" --required-coverages general_liability,workers_comp
+delegance renewal info --json
+```
+
+Flags are the action's arguments in kebab case; `--args-json` takes them all as one JSON object. An endorsement or a renewal acceptance is a request Delegance staff send to the carrier. Approving a held carrier quote happens in the portal: `delegance quote approve` prints the page.
 
 ### Bonds and claims
 
@@ -231,7 +283,7 @@ delegance claim file --description-file what-happened.txt --date 2026-10-01
 delegance claim list
 ```
 
-Filing a claim needs a key with the `claims:write` scope. Keys from `signup` and `auth login` carry it for owners and admins. The first time, accept the claims disclaimer in the portal; nobody can accept it for you.
+Filing a claim needs a key with the `claims:write` scope. Keys from `signup` and `login` carry it for owners and admins. The first time, accept the claims disclaimer in the portal; nobody can accept it for you.
 
 ### Carrier checkout (fast bind)
 

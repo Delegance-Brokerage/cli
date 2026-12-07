@@ -9,6 +9,8 @@ import { CLI_COMMAND_TIERS, KEYLESS_LIMITS, KEYLESS_UPLOAD_MAX_FILES_PER_QUOTE, 
 import { ENVELOPE_SCHEMA, EXIT_CODE_DOCS } from './utils/envelope';
 import { CLI_VERSION } from './version';
 import { SUPPORT_EMAIL } from './support';
+import { WORKFLOWS } from './workflows/definitions';
+import { ACTION_COMMANDS } from './actions/catalog';
 
 const TIER_LINES: Record<AccessTier, string> = {
   none: 'no credential',
@@ -84,10 +86,24 @@ export function renderAgentGuide(cli = 'delegance'): string {
     '  A renewal whose fee is above its cap pauses at action_needed. Only after the user approves a new cap:',
     `  ${cli} licensing approve-fee <renewalId> --fee-cap <cents> --approved-by-name <n> --approved-by-email <e> --json`,
     '',
+    'WORKFLOWS (common jobs, step by step; each step is a command above)',
+    `  ${cli} workflow list --json, then ${cli} workflow run <name> --param name=value ... --json`,
+    '  It runs the reads, stops before a step that acts (files, binds, pays, signs, invites, requests) and',
+    '  returns data.next with the exact command. Ask your user, then run it through the workflow with',
+    `  ${cli} workflow run <name> --confirm <step> --json. Mark a step your user did with --done <step>.`,
+    '  Progress is saved on this machine; running it again resumes.',
+    ...WORKFLOWS.map((w) => `  ${w.name.padEnd(17)} ${w.summary}`),
+    '',
+    'ACCOUNT ACTIONS (API key; the same actions as the Delegance Claude connector, for your own company)',
+    '  Every action takes --json and --args-json <json>; flags are the action\'s arguments in kebab case.',
+    '  Changes for a carrier (endorsements, renewals) are requests Delegance staff send; nothing emails a carrier.',
+    ...ACTION_COMMANDS.map((c) => `  ${cli} ${c.path}`.padEnd(40) + (c.summary ?? '')),
+    '',
     'COMMANDS BY CREDENTIAL',
     ...(Object.keys(tiers) as AccessTier[]).map((t) => `  ${TIER_LINES[t]}:\n    ${tiers[t].join(', ')}`),
     '',
-    'MCP: run "npx -y @delegance/cli mcp" as a stdio MCP server (same tools, same tiers).',
+    'MCP: run "npx -y @delegance/cli mcp" as a stdio MCP server: the quote tools, one tool per account action',
+    '  (same name as the action), and workflow_list / workflow_run.',
     `HELP: ${SUPPORT_EMAIL}, or ${cli} feedback --json.`,
   ].join('\n');
 }
@@ -105,6 +121,8 @@ export function agentGuideData(): Record<string, unknown> {
       neverSend: ['tax ids', 'Social Security numbers', 'dates of birth', 'driver license numbers'],
       answerFormat: { field: 'annual_revenue', value: '1200000', source: { kind: 'file', name: '2025 P&L.pdf', page: '1' } },
     },
+    workflows: WORKFLOWS.map((w) => ({ name: w.name, title: w.title, summary: w.summary, params: w.params, steps: w.steps.map((st) => ({ id: st.id, kind: st.kind, title: st.title })) })),
+    actions: ACTION_COMMANDS.map((c) => ({ command: c.path, mcpTool: c.action, changes: Boolean(c.acts), summary: c.summary ?? '' })),
     guide: renderAgentGuide(),
   };
 }

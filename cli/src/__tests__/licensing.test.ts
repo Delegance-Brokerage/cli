@@ -543,6 +543,8 @@ describe('stdio MCP licensing tools', () => {
   });
 
   it('answers api_key_required without a key', async () => {
+    // The keyless status probe the refusal makes; any failure reads as off.
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
     for (const n of names) {
       const res = await tool(n).run({});
       expect(res).toMatchObject({ isError: true, structuredContent: { error: { code: 'api_key_required' } } });

@@ -8,7 +8,7 @@
  *   delegance agent-guide         # How an AI agent drives this CLI
  *   delegance quote needs --coverage gl --json
  *   delegance quote start --coverage gl ...   # real carrier quotes, no API key
- *   delegance auth login          # Authenticate with API key
+ *   delegance login               # Sign in with your browser
  *   delegance appetite match ...  # Which carriers will write a risk
  */
 

@@ -200,7 +200,7 @@ export function storeOrPrintKey(apiKey: string, store: (k: string) => void = sto
     return true;
   } catch (err) {
     error(`Could not save the key to ~/.delegance/credentials: ${(err as Error).message}`);
-    warn(`Your key is below. It is shown once. Save it now, then run "${cliInvocation()} auth login --key <key>".`);
+    warn(`Your key is below. It is shown once. Save it now, then run "${cliInvocation()} login --key <key>".`);
     console.log(apiKey);
     return false;
   }
@@ -442,7 +442,7 @@ export function createSignupCommand(): Command {
         savePendingSignup(pending);
         // Only now, with the bootstrap key saved and resumable by "delegance verify",
         // does the quote count as carried; a failure before this keeps it unclaimed.
-        if (carried) markQuoteClaimed(carried.quoteId);
+        if (carried) markQuoteClaimed(carried.quoteId, account.companyId);
         pending = await ensureEnrolled(pending);
         spinner.succeed(`Account created. We emailed a confirm link to ${email}.`);
         if (account.warnings?.includes('address_not_saved')) {

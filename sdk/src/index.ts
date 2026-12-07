@@ -227,6 +227,8 @@ export { BondsModule } from './modules/bonds';
 export type { StartBondQuoteInput, BondToolResult } from './modules/bonds';
 export { ClaimsModule } from './modules/claims';
 export type { ClaimSummary, FileClaimInput } from './modules/claims';
+export { ActionsModule, ACTION_NAMES, WRITE_ACTIONS } from './modules/actions';
+export type { ActionName, ActionArgs, ActionResult } from './modules/actions';
 
 export {
   LicensingModule,

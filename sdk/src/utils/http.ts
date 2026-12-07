@@ -43,7 +43,7 @@ export interface HttpClientConfig {
 }
 
 /** Kept equal to package.json "version"; a unit test fails on drift. */
-export const SDK_VERSION = '0.4.1';
+export const SDK_VERSION = '0.5.0';
 
 /**
  * The API version this SDK was written against, sent as `Delegance-Version`

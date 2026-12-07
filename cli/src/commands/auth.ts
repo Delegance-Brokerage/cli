@@ -1,6 +1,7 @@
 /**
  * Authentication commands for the Delegance CLI
  *
+ *   login                 the same command as `auth login`, one word shorter
  *   auth login            browser login: approve this terminal in the portal (default)
  *   auth login --key K    store a key created in the portal
  *   auth login --paste    prompt for a key instead of opening the browser
@@ -35,7 +36,7 @@ import {
 import { PORTAL_URL, failWith } from '../utils/client';
 import { openInBrowser } from '../utils/browser';
 import { success, error, info, warn, keyValue, header, line } from '../utils/output';
-import { isJsonMode } from '../utils/envelope';
+import { emitOk, isJsonMode } from '../utils/envelope';
 import { storeOrPrintKey } from './signup';
 import { CLI_CLIENT_HEADERS } from '../version';
 import { cliInvocation } from '../utils/invocation';
@@ -82,7 +83,7 @@ export function codeLifetimeMinutes(expiresAt: string | null | undefined, starte
  */
 export function expiredCodeMessage(lifetimeMinutes = 10): string {
   const span = `${lifetimeMinutes} minute${lifetimeMinutes === 1 ? '' : 's'}`;
-  return `The code expired before it was approved. Codes last ${span}. Run "${cliInvocation()} auth login" again.`;
+  return `The code expired before it was approved. Codes last ${span}. Run "${cliInvocation()} login" again.`;
 }
 
 /**
@@ -110,7 +111,7 @@ export function deviceLoginRefusal(err: unknown, lifetimeMinutes = 10): string |
     case 'expired':
       return expiredCodeMessage(lifetimeMinutes);
     case 'already_collected':
-      return `This login was already used. Run "${cliInvocation()} auth login" again.`;
+      return `This login was already used. Run "${cliInvocation()} login" again.`;
     default:
       return null;
   }
@@ -121,7 +122,7 @@ function notAvailable(err: unknown): boolean {
 }
 
 function pasteFallbackHint(): void {
-  info(`Create a key at ${PORTAL_URL}/portal/settings/api-keys, then run "${cliInvocation()} auth login --key <key>".`);
+  info(`Create a key at ${PORTAL_URL}/portal/settings/api-keys, then run "${cliInvocation()} login --key <key>".`);
 }
 
 /** Best-effort expiry read for a key that was just stored. */
@@ -179,8 +180,10 @@ async function loginWithKey(apiKey: string, skipVerify: boolean): Promise<void> 
  * sign-in (proxy.ts portalLoginTarget), so nobody reopens it by hand.
  * `verbose` adds where the key went, its company id, access and expiry
  * (always in --json messages, which carried them before 2026-11).
+ * Returns once the key is stored; exits on a refusal. The first-run prompt
+ * (utils/first-run-login.ts) calls it before a keyed command's action.
  */
-async function loginWithBrowser(openBrowser: boolean, verbose: boolean): Promise<void> {
+export async function loginWithBrowser(openBrowser: boolean, verbose: boolean): Promise<void> {
   const login = createDeviceLogin({ baseUrl: getBaseUrl(), headers: CLI_CLIENT_HEADERS });
   const device = newDeviceSecret();
   const startedAt = Date.now();
@@ -247,12 +250,12 @@ async function loginWithBrowser(openBrowser: boolean, verbose: boolean): Promise
   }
 }
 
-export function createAuthCommand(): Command {
-  const auth = new Command('auth')
-    .description('Manage authentication');
-
-  auth
-    .command('login')
+/**
+ * The options and action of `login` and `auth login`. One builder, so the two
+ * commands cannot drift.
+ */
+export function addLoginOptions(cmd: Command): Command {
+  return cmd
     .description('Sign in: approve this terminal in the portal, or store an API key')
     .option('-k, --key <apiKey>', 'Store this API key instead of signing in with the browser')
     .option('--paste', 'Prompt for an API key instead of signing in with the browser')
@@ -283,72 +286,116 @@ export function createAuthCommand(): Command {
           await loginWithKey(answers.apiKey, Boolean(options.skipVerify));
           return;
         }
-        // `delegance -v auth login` (the root flag) counts too.
+        // `delegance -v login` (the root flag) counts too.
         const verbose = Boolean(options.verbose || command?.optsWithGlobals?.().verbose);
         await loginWithBrowser(options.browser !== false, verbose);
       } catch (err) {
         failWith('Authentication failed', err);
       }
     });
+}
+
+/** `delegance login`: the top-level sign-in. */
+export function createLoginCommand(): Command {
+  return addLoginOptions(new Command('login'));
+}
+
+/**
+ * `auth status` and `whoami`: the stored key, where it lives, its company,
+ * access and expiry. Under --json the envelope's data carries the same fields.
+ */
+export async function showAuthStatus(): Promise<void> {
+  header('Authentication Status');
+
+  if (!isAuthenticated()) {
+    warn('Not authenticated');
+    info(`Run "${cliInvocation()} login" to sign in, or "${cliInvocation()} signup" to create an account`);
+    if (isJsonMode()) emitOk({ authenticated: false, baseUrl: getBaseUrl() });
+    return;
+  }
+
+  const apiKey = getApiKey() || '';
+  const fromEnv = Boolean(process.env.DELEGANCE_API_KEY);
+  const cached = fromEnv ? undefined : getConfigValue('apiKeyExpiresAt');
+  let expiryLine = cached ? `${describeExpiry(cached)} (last known)` : 'Unknown (could not reach the server)';
+  let origin: string | null = null;
+  let scopes: string[] | null = null;
+  let refused: string | null = null;
+  // The key's own company, from the server. A saved default names the key a
+  // login stored beside it, never a DELEGANCE_API_KEY from the environment.
+  let companyId: string | null = fromEnv ? null : ((getConfigValue('defaultCompanyId') as string | undefined) ?? null);
+
+  try {
+    const client = new DeleganceClient({ apiKey, baseUrl: getBaseUrl(), headers: CLI_CLIENT_HEADERS, timeout: 5000, retries: 0 });
+    const keyInfo = await client.auth.keyInfo();
+    origin = keyInfo.origin;
+    scopes = Array.isArray(keyInfo.scopes) ? keyInfo.scopes : null;
+    if (typeof keyInfo.companyId === 'string' && keyInfo.companyId) companyId = keyInfo.companyId;
+    expiryLine = describeExpiry(keyInfo.expiresAt);
+    if (!fromEnv) setStoredKeyExpiry(keyInfo.expiresAt);
+  } catch (err) {
+    // A 401 means the key can no longer make calls; anything else (offline,
+    // timeout, a 5xx) leaves the cached expiry on screen.
+    if (err instanceof DeleganceError && err.statusCode === 401) {
+      refused = err.reason === 'key_expired'
+        ? 'Your API key expired'
+        : err.reason === 'key_membership_revoked'
+          ? 'Your API key was revoked: its user is no longer an active member of the company'
+          : 'Your API key was rejected by the server';
+      expiryLine = err.reason === 'key_expired' ? 'Expired' : 'Not valid';
+    }
+  }
+
+  if (refused) {
+    warn(refused);
+    info(`Run "${cliInvocation()} login" to sign in again.`);
+  } else {
+    success('Authenticated');
+  }
+  if (isJsonMode()) {
+    emitOk({
+      authenticated: !refused,
+      ...(refused ? { refused } : {}),
+      apiKey: maskApiKey(apiKey),
+      source: fromEnv ? 'DELEGANCE_API_KEY' : 'credentials_file',
+      origin,
+      companyId,
+      scopes,
+      expires: expiryLine,
+      baseUrl: getBaseUrl(),
+    });
+    return;
+  }
+  console.log();
+  keyValue({
+    'API Key': maskApiKey(apiKey),
+    'Source': fromEnv ? 'DELEGANCE_API_KEY' : getCredentialsPath(),
+    ...(origin ? { 'Created by': origin === 'cli_login' ? 'browser login' : origin === 'cli_signup' ? 'CLI signup' : origin } : {}),
+    ...(companyId ? { 'Company': companyId } : {}),
+    ...(scopes && scopes.length ? { 'Access': scopes.join(', ') } : {}),
+    'Expires': expiryLine,
+    'Base URL': getBaseUrl(),
+    'Config File': getConfigPath(),
+  });
+}
+
+/** `delegance whoami`: the same output as `auth status`. */
+export function createWhoamiCommand(): Command {
+  return new Command('whoami')
+    .description('Who this machine is signed in as (the same as "auth status")')
+    .action(showAuthStatus);
+}
+
+export function createAuthCommand(): Command {
+  const auth = new Command('auth')
+    .description('Manage authentication');
+
+  addLoginOptions(auth.command('login'));
 
   auth
     .command('status')
     .description('Show the stored key, where it lives, and when it expires')
-    .action(async () => {
-      header('Authentication Status');
-
-      if (!isAuthenticated()) {
-        warn('Not authenticated');
-        info(`Run "${cliInvocation()} auth login" to sign in, or "${cliInvocation()} signup" to create an account`);
-        return;
-      }
-
-      const apiKey = getApiKey() || '';
-      const fromEnv = Boolean(process.env.DELEGANCE_API_KEY);
-      const cached = fromEnv ? undefined : getConfigValue('apiKeyExpiresAt');
-      let expiryLine = cached ? `${describeExpiry(cached)} (last known)` : 'Unknown (could not reach the server)';
-      let origin: string | null = null;
-      let scopes: string[] | null = null;
-      let refused: string | null = null;
-
-      try {
-        const client = new DeleganceClient({ apiKey, baseUrl: getBaseUrl(), headers: CLI_CLIENT_HEADERS, timeout: 5000, retries: 0 });
-        const keyInfo = await client.auth.keyInfo();
-        origin = keyInfo.origin;
-        scopes = Array.isArray(keyInfo.scopes) ? keyInfo.scopes : null;
-        expiryLine = describeExpiry(keyInfo.expiresAt);
-        if (!fromEnv) setStoredKeyExpiry(keyInfo.expiresAt);
-      } catch (err) {
-        // A 401 means the key can no longer make calls; anything else (offline,
-        // timeout, a 5xx) leaves the cached expiry on screen.
-        if (err instanceof DeleganceError && err.statusCode === 401) {
-          refused = err.reason === 'key_expired'
-            ? 'Your API key expired'
-            : err.reason === 'key_membership_revoked'
-              ? 'Your API key was revoked: its user is no longer an active member of the company'
-              : 'Your API key was rejected by the server';
-          expiryLine = err.reason === 'key_expired' ? 'Expired' : 'Not valid';
-        }
-      }
-
-      if (refused) {
-        warn(refused);
-        info(`Run "${cliInvocation()} auth login" to sign in again.`);
-      } else {
-        success('Authenticated');
-      }
-      console.log();
-      keyValue({
-        'API Key': maskApiKey(apiKey),
-        'Source': fromEnv ? 'DELEGANCE_API_KEY' : getCredentialsPath(),
-        ...(origin ? { 'Created by': origin === 'cli_login' ? 'browser login' : origin === 'cli_signup' ? 'CLI signup' : origin } : {}),
-        ...(getConfigValue('defaultCompanyId') ? { 'Company': getConfigValue('defaultCompanyId') } : {}),
-        ...(scopes && scopes.length ? { 'Access': scopes.join(', ') } : {}),
-        'Expires': expiryLine,
-        'Base URL': getBaseUrl(),
-        'Config File': getConfigPath(),
-      });
-    });
+    .action(showAuthStatus);
 
   auth
     .command('refresh')
@@ -357,7 +404,7 @@ export function createAuthCommand(): Command {
       const apiKey = getApiKey();
       if (!apiKey) {
         error('Not authenticated');
-        info(`Run "${cliInvocation()} auth login" to sign in`);
+        info(`Run "${cliInvocation()} login" to sign in`);
         process.exit(1);
       }
       const spinner = ora('Refreshing your key...').start();
@@ -418,7 +465,7 @@ export function createAuthCommand(): Command {
     .action(async () => {
       if (!isAuthenticated()) {
         error('Not authenticated');
-        info(`Run "${cliInvocation()} auth login" to authenticate`);
+        info(`Run "${cliInvocation()} login" to authenticate`);
         process.exit(1);
       }
 

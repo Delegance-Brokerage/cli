@@ -49,7 +49,7 @@ describe('getClient with no credentials', () => {
       expect(errorSpy).toHaveBeenCalledWith('Needs an API key');
       const hints = infoSpy.mock.calls.map((c) => String(c[0])).join('\n');
       expect(hints).toContain('delegance signup');
-      expect(hints).toContain('delegance auth login');
+      expect(hints).toContain('Run "delegance login" to sign in with your browser, or set DELEGANCE_API_KEY.');
     } finally {
       errorSpy.mockRestore();
       infoSpy.mockRestore();
