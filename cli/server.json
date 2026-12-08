@@ -6,7 +6,7 @@
   "version": "0.5.0",
   "websiteUrl": "https://portal.delegancebrokerage.com/docs/cli",
   "repository": {
-    "url": "https://github.com/Delegance-Brokerage/delegance-app",
+    "url": "https://github.com/Delegance-Brokerage/cli",
     "source": "github",
     "subfolder": "cli"
   },

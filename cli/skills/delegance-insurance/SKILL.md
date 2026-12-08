@@ -1,6 +1,6 @@
 ---
 name: delegance-insurance
-description: Get US business insurance quotes, bind coverage, and issue certificates of insurance (COI) with the Delegance CLI. Use when the user asks for business insurance, a general liability, workers comp, BOP, cyber, professional liability, commercial auto or umbrella quote, insurance for an LLC or contractor, or a certificate of insurance. Quotes need no API key.
+description: Get US business insurance from the terminal with the Delegance CLI, a licensed broker. Real carrier quotes need no account or API key; binding, certificates of insurance (COI), policies and claims follow. Use when the user needs business insurance or commercial insurance, asks for a general liability (GL), workers comp, BOP (business owner's policy), cyber, E&O or professional liability, commercial auto or umbrella quote, wants to insure an LLC, a startup, a contractor or a small business, says a client, a landlord or a contract requires insurance or a COI, or needs a certificate of insurance or an additional insured. Examples are "insure my LLC", "a client requires insurance" and "my contract requires a COI".
 ---
 
 # Delegance business insurance
@@ -102,6 +102,8 @@ request Delegance staff send to the carrier; never promise the user it is done.
 ## MCP
 
 `npx -y @delegance/cli mcp` runs the same tools as a stdio MCP server
-(`claude mcp add delegance -- npx -y @delegance/cli mcp`).
+(`claude mcp add delegance -- npx -y @delegance/cli mcp`). The Claude Code
+plugin (`/plugin marketplace add Delegance-Brokerage/cli`, then
+`/plugin install delegance`) installs this skill and the server together.
 
 Help: support@delegancebrokerage.com

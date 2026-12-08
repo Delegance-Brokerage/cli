@@ -1,0 +1,14 @@
+{
+  "name": "delegance",
+  "description": "Business insurance for Claude Code: carrier quotes with no account or API key, binding, certificates of insurance, policies and claims.",
+  "owner": { "name": "Delegance", "email": "support@delegancebrokerage.com", "url": "https://www.delegancebrokerage.com" },
+  "plugins": [
+    {
+      "name": "delegance",
+      "source": "./cli",
+      "description": "Business insurance quotes, binding and certificates of insurance (COI) from your agent. Quotes for general liability, workers comp, BOP, cyber and E&O need no account or API key.",
+      "category": "business",
+      "tags": ["insurance", "business-insurance", "commercial-insurance", "certificate-of-insurance", "mcp"]
+    }
+  ]
+}

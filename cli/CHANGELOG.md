@@ -8,7 +8,7 @@ for a new API version date and is announced here first. A release that can no
 longer work against the live API may be refused with HTTP 426 and an upgrade
 command (today that list holds only 0.2.x).
 
-## 0.5.0 (unpublished)
+## 0.5.0 (2026-12-07)
 
 Every customer action of the Delegance connector, and common jobs as
 workflows. Needs `@delegance/sdk` 0.5.0.

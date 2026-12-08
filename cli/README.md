@@ -1,5 +1,13 @@
 # @delegance/cli
 
+```bash
+/plugin marketplace add Delegance-Brokerage/cli   # Claude Code plugin, then: /plugin install delegance
+npx skills add Delegance-Brokerage/cli            # the skill, for Claude Code, Codex, Cursor and other agents
+claude mcp add delegance -- npx -y @delegance/cli mcp   # the MCP server alone
+```
+
+Then ask your agent: "I need general liability for my LLC." Quotes need no account or API key.
+
 Get commercial insurance quotes from your terminal. Quote, bind, and pay; read your policies; generate certificates; quote bonds; file claims. Works from AI coding agents too.
 
 ```bash
@@ -32,7 +40,7 @@ or [the hosted server](cursor://anysphere.cursor-deeplink/mcp/install?name=deleg
 - No command prompts without a terminal.
 - Quotes are free and keyless. Binding needs a verified email (`signup` carries the quote into the account). COIs, policies and claims need the API key.
 - Ask your user before reading their files. Delegance never reads the disk.
-- Paste [AGENTS.md](./AGENTS.md) into your project, or install the skill in [skills/delegance](./skills/delegance/SKILL.md).
+- Paste [AGENTS.md](./AGENTS.md) into your project, or install the skill in [skills/delegance-insurance](./skills/delegance-insurance/SKILL.md).
 
 ## Install
 

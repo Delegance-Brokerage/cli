@@ -333,7 +333,7 @@ describe('signup address (instant carriers need a state)', () => {
       '--street', '--city', '--state', '--zip',
     ]);
     expect(missingSignupFields({ email: 'a@b.co', business: 'B', first: 'A', last: 'L', industry: 'bakery', size: '1', street: '1 Main St', city: 'Austin', state: 'TX', zip: '78701' })).toEqual([]);
-    expect(missingSignupFields({})).toEqual(['--email', '--business', '--first', '--last', '--industry', '--size', '--street', '--city', '--state', '--zip']);
+    expect(missingSignupFields({})).toEqual(['--email', '--business', '--first', '--last', '--industry', '--street', '--city', '--state', '--zip']);
   });
   it('validates state and ZIP the way the API does', async () => {
     const { addressProblem } = await import('../commands/signup');

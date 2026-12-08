@@ -41,9 +41,20 @@ describe('distribution files', () => {
     expect(read('smithery.yaml')).toContain("args: ['-y', '@delegance/cli', 'mcp']");
   });
 
+  it('the Claude Code plugin bundles this version of the mcp command', () => {
+    const plugin = JSON.parse(read('.claude-plugin/plugin.json'));
+    expect(plugin).toMatchObject({ name: 'delegance', version: pkg.version, license: pkg.license });
+    expect(plugin.mcpServers.delegance).toEqual({
+      command: 'npx',
+      args: ['-y', `${pkg.name}@${pkg.version}`, 'mcp'],
+    });
+  });
+
   it('the skill has frontmatter and tells the agent to ask before reading files', () => {
-    const skill = read('skills/delegance/SKILL.md');
-    expect(skill).toMatch(/^---\nname: [a-z-]+\ndescription: .+certificate of insurance.+\n---/s);
+    const skill = read('skills/delegance-insurance/SKILL.md');
+    // Agent Skills spec: the folder carries the name; the description stays under 1024.
+    expect(skill).toMatch(/^---\nname: delegance-insurance\ndescription: .+certificate of insurance.+\n---/s);
+    expect(skill.match(/^description: (.*)$/m)![1].length).toBeLessThanOrEqual(1024);
     expect(skill).toContain('Ask your user before you read any private file');
   });
 

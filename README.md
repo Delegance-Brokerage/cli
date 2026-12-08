@@ -1,5 +1,13 @@
 # Delegance CLI and SDK
 
+```bash
+/plugin marketplace add Delegance-Brokerage/cli   # Claude Code plugin, then: /plugin install delegance
+npx skills add Delegance-Brokerage/cli            # the skill, for Claude Code, Codex, Cursor and other agents
+claude mcp add delegance -- npx -y @delegance/cli mcp   # the MCP server alone
+```
+
+Then ask your agent: "I need general liability for my LLC." Quotes need no account or API key.
+
 Get commercial insurance quotes from your terminal, or from your AI coding agent.
 
 ```bash
