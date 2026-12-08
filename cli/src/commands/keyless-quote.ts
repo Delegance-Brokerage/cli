@@ -65,7 +65,7 @@ interface AppetiteLine {
   verdict: string;
   carriers: string[];
   maybeCarriers: string[];
-  premiumRange?: { low: number; median: number; high: number; sampleSize: number } | null;
+  premiumRange?: { low: number; median: number; high: number; sampleSize: number; tier?: string; basis?: string } | null;
   premiumRangeReason?: string;
 }
 
@@ -474,6 +474,7 @@ export async function runKeylessAppetite(body: Record<string, unknown>, opts: { 
       lines: AppetiteLine[];
       naics: { code: string | null; source: string; suggestions?: { code: string; title: string }[] };
       disclaimer?: string;
+      next?: { command: string; note: string };
     }>(
       opts.indicative ? 'indicative' : 'appetite',
       body,
@@ -489,9 +490,23 @@ export async function runKeylessAppetite(body: Record<string, unknown>, opts: { 
         ? `Could not pick one business class from the description. Closest: ${close}. Pass the right one with --naics.`
         : 'Could not tell the business class from the description; pass --naics for a sharper answer.');
     }
+    if (data.naics.code && data.naics.source === 'assumed') {
+      const others = (data.naics.suggestions ?? []).filter((s) => s.code !== data.naics.code).map((s) => `${s.code} ${s.title}`).join('; ');
+      warn(`Assumed business class ${data.naics.code} from the description.${others ? ` Other close classes: ${others}.` : ''} Pass --naics to set it.`);
+    }
     printAppetite(data.lines, opts.indicative);
+    const bases = [...new Set(data.lines.map((l) => l.premiumRange?.basis).filter(Boolean))];
+    bases.forEach((b) => info(`Range basis: ${b}.`));
+    if (opts.indicative && data.lines.length > 0 && data.lines.every((l) => !l.premiumRange)) {
+      info('No indicative range yet: too few comparable quotes are on record. A real quote is free and prices this business itself.');
+    }
     if (data.disclaimer) info(data.disclaimer);
-    info(`Real carrier prices: ${cliInvocation()} quote start --coverage ${String((body.coverages as string[]).join(','))} (no API key needed)`);
+    if (data.next) {
+      info(data.next.note);
+      info(`Next: ${data.next.command}`);
+    } else {
+      info(`Real carrier prices: ${cliInvocation()} quote start --coverage ${String((body.coverages as string[]).join(','))} (no API key needed)`);
+    }
   } catch (err) {
     spinner?.fail(opts.indicative ? 'Indicative quote failed' : 'Appetite check failed');
     failWith('Keyless quote', err);
