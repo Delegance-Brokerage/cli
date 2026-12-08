@@ -128,7 +128,7 @@ describe('quote start with no API key', () => {
     const headers = init.headers as Record<string, string>;
     expect(headers['X-Delegance-Install-Id']).toMatch(/^dlgi_[0-9a-f]{32}$/);
     expect(headers['X-Delegance-Agent']).toBe('claude-code');
-    expect(headers['User-Agent']).toMatch(/^delegance-cli\/0\.5\.0 .* agent\/claude-code$/);
+    expect(headers['User-Agent']).toMatch(/^delegance-cli\/0\.5\.1 .* agent\/claude-code$/);
     const body = JSON.parse(String(init.body));
     expect(body).toMatchObject({ coverages: ['wc'], business: { name: 'Fischer Earthworks LLC', address: { state: 'ID' } }, agentAnswers: [{ field: 'annual_payroll' }] });
     // The envelope carries the quote id and the next command, never the token.

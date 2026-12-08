@@ -8,6 +8,24 @@ for a new API version date and is announced here first. A release that can no
 longer work against the live API may be refused with HTTP 426 and an upgrade
 command (today that list holds only 0.2.x).
 
+## 0.5.1 (2026-12-08)
+
+Keyless answers that always move an agent forward. Needs `@delegance/sdk` 0.5.0.
+
+- `quote indicative` and `appetite match` print the server's next step:
+  the real `quote start` command for that business, free and with no key,
+  or a `--naics` ask when the description named no class.
+- A best-fit business class reads as assumed, with the other close classes,
+  so the agent can confirm it with its user.
+- A price range names its basis (the cohort it came from). With too few
+  comparable quotes on record the CLI says so and points to the real quote.
+- The agent guide calls the indicative step optional and explains an
+  assumed class.
+- The README opens with the three installs: the Claude Code plugin,
+  `npx skills add Delegance-Brokerage/cli`, and `claude mcp add`.
+- The skill is `delegance-insurance`, with a description that names the words
+  a business owner uses.
+
 ## 0.5.0 (2026-12-07)
 
 Every customer action of the Delegance connector, and common jobs as

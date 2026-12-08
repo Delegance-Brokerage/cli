@@ -31,7 +31,7 @@ const ROOT = join(__dirname, '..', '..', '..');
 const README = readFileSync(join(ROOT, 'cli', 'README.md'), 'utf8');
 const DOCS_PAGE = readFileSync(join(ROOT, 'app', '(docs)', 'docs', 'cli', 'page.mdx'), 'utf8');
 const COMMANDS_PAGE = readFileSync(join(ROOT, 'app', '(docs)', 'docs', 'cli', 'commands', 'page.mdx'), 'utf8');
-const SKILL = readFileSync(join(ROOT, 'cli', 'skills', 'delegance', 'SKILL.md'), 'utf8');
+const SKILL = readFileSync(join(ROOT, 'cli', 'skills', 'delegance-insurance', 'SKILL.md'), 'utf8');
 const GUIDE = renderAgentGuide();
 
 /** Top-level commands every surface must name (internal or obvious ones aside). */
