@@ -24,6 +24,14 @@ date: the server keeps serving the older shape to clients that send the older
   `renewal.canceled` and `batch.completed`. The licensing module was never in
   a published release, so this removes no published shape.
 
+## 0.5.1
+
+- `client.instantQuotes.start` and `submit` wait up to 240 seconds for an
+  answer instead of the 30 second client default. Both routes answer after
+  the carriers do, so 20 to 35 seconds is normal, and a 30 second cut-off
+  threw `OutcomeUnknownError` on a submit the server went on to file. A
+  longer `timeout` you set on the client still applies.
+
 ## 0.5.0 (unpublished)
 
 - `client.actions`: the customer actions of the Delegance connector for your

@@ -93,7 +93,7 @@ describe('InstantQuotesModule', () => {
   it('start POSTs coverages', async () => {
     const { http, request } = mockHttp({ data: { submissionId: 's1' } });
     expect((await new InstantQuotesModule(http).start(['general_liability'])).submissionId).toBe('s1');
-    expect(request).toHaveBeenCalledWith({ method: 'POST', path: '/api/v1/quotes/instant/session', body: { coverages: ['general_liability'] } });
+    expect(request).toHaveBeenCalledWith({ method: 'POST', path: '/api/v1/quotes/instant/session', body: { coverages: ['general_liability'] }, minTimeout: 240_000 });
   });
 
   it('submit and bind send an Idempotency-Key, honoring a caller key', async () => {

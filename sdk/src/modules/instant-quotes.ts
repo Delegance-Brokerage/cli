@@ -340,6 +340,13 @@ export interface FastBindInput {
   idempotencyKey?: string;
 }
 
+/**
+ * The session and submit routes answer after a carrier fan-out, so 20 to 35 s
+ * is normal and the 30 s client default cut off submits the server was still
+ * filing. The server holds a submit for up to 5 minutes.
+ */
+export const INSTANT_QUOTE_TIMEOUT_MS = 240_000;
+
 export class InstantQuotesModule {
   constructor(private http: HttpClient) {}
 
@@ -353,6 +360,7 @@ export class InstantQuotesModule {
       method: 'POST',
       path: '/api/v1/quotes/instant/session',
       body: opts.fresh ? { coverages, fresh: true } : { coverages },
+      minTimeout: INSTANT_QUOTE_TIMEOUT_MS,
     });
     return res.data;
   }
@@ -378,6 +386,7 @@ export class InstantQuotesModule {
         path: '/api/v1/quotes/instant/submit',
         body: input,
         headers: { 'Idempotency-Key': opts.idempotencyKey ?? randomUUID() },
+        minTimeout: INSTANT_QUOTE_TIMEOUT_MS,
       });
       return res.data;
     } catch (err) {

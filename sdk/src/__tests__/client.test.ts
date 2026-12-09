@@ -40,7 +40,7 @@ describe('DeleganceClient', () => {
 
   describe('version', () => {
     it('returns SDK version', () => {
-      expect(DeleganceClient.version).toBe('0.5.0');
+      expect(DeleganceClient.version).toBe('0.5.1');
     });
   });
 

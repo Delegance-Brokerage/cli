@@ -22,6 +22,12 @@ export interface RequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   timeout?: number;
+  /**
+   * A floor under the client's configured timeout, for a route that answers
+   * slowly by design. A longer configured timeout still wins. Ignored when
+   * `timeout` is set.
+   */
+  minTimeout?: number;
   /** If true, body is FormData and shouldn't be JSON stringified */
   isFormData?: boolean;
   /**
@@ -43,7 +49,7 @@ export interface HttpClientConfig {
 }
 
 /** Kept equal to package.json "version"; a unit test fails on drift. */
-export const SDK_VERSION = '0.5.0';
+export const SDK_VERSION = '0.5.1';
 
 /**
  * The API version this SDK was written against, sent as `Delegance-Version`
@@ -147,7 +153,7 @@ export class HttpClient {
   }
 
   async request<T>(options: RequestOptions): Promise<T> {
-    const { method, path, body, headers = {}, timeout, isFormData, idempotent } = options;
+    const { method, path, body, headers = {}, timeout, minTimeout, isFormData, idempotent } = options;
     const url = `${this.config.baseUrl}${path}`;
 
     const requestHeaders: Record<string, string> = {
@@ -171,7 +177,7 @@ export class HttpClient {
           body: body ? (isFormData ? body as BodyInit : JSON.stringify(body)) : undefined,
         },
       }),
-      timeout || this.config.timeout,
+      timeout || Math.max(this.config.timeout, minTimeout ?? 0),
       mayRetry(method, idempotent, requestHeaders),
       hasIdempotencyKey(requestHeaders)
     );
