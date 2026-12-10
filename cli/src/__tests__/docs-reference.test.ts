@@ -28,6 +28,16 @@ describe('commands reference', () => {
     expect(Object.keys(EXAMPLES).filter(p => !paths.has(p))).toEqual([]);
   });
 
+  it('lists commands at every depth, the same ones the page renders', () => {
+    const paths = commandPaths(program);
+    expect(paths).toContain('licensing licensee add');
+    expect(paths).toContain('licensing webhook rm');
+    // A group that runs on its own (`licensing licensee`) gets its own entry too.
+    expect(paths).toContain('licensing licensee');
+    const page = renderCommandReference(program);
+    expect(paths.filter((p) => !page.includes(`### \`${p}\``))).toEqual([]);
+  });
+
   it('escapes MDX-significant characters outside code', () => {
     const page = renderCommandReference(program);
     const prose = page
