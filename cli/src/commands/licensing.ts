@@ -18,12 +18,13 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { Command } from 'commander';
-import { startWebhookReceiver } from '@delegance/sdk';
+import { NotFoundError, startWebhookReceiver } from '@delegance/sdk';
 import type {
   CreateLicenseeInput,
   DoctorCheck,
   LicensingEventType,
   LicensingMode,
+  PdbLicenses,
   QueueRenewalsInput,
   SandboxScenario,
   WebhookReceiver,
@@ -505,6 +506,44 @@ export function createLicensingCommand(): Command {
 
   licensing.addCommand(createLicenseeCommand());
   licensing.addCommand(createDoctorCommand());
+
+  licensing
+    .command('pdb')
+    .description("A producer's NIPR PDB licenses and report, for an NPN your account owns")
+    .argument('<npn>', 'National Producer Number')
+    .option('--fresh', 'Ask for a fresh report when the stored one is 30 days old or more')
+    .option('--json', 'Output as JSON')
+    .action(async (npn: string, options: { fresh?: boolean }) => {
+      const client = getClient();
+      try {
+        const refresh = options.fresh ? await client.licensing.refreshPdb(npn) : null;
+        let pdb: PdbLicenses;
+        try {
+          pdb = await client.licensing.getPdbLicenses(npn);
+        } catch (err) {
+          // A first pull: the request went in and nothing is stored yet.
+          if (!(refresh?.refreshRequested && err instanceof NotFoundError)) throw err;
+          pdb = { npn, source: 'nipr_pdb_report', asOf: null, report: null, refresh: null, licenses: [] };
+        }
+        if (isJsonMode()) return json({ ...pdb, ...(refresh ? { refreshRequest: refresh } : {}) });
+        if (pdb.report) {
+          (pdb.report.stale ? warn : success)(`PDB report for NPN ${pdb.npn} saved ${pdb.report.asOf}${pdb.report.stale ? ' (30 days old or more)' : ''}`);
+          console.log(`PDF (link valid until ${formatDate(pdb.report.expiresAt)}): ${pdb.report.url}`);
+        } else {
+          warn(`No stored PDB report for NPN ${pdb.npn}`);
+        }
+        if (refresh) {
+          if (refresh.refreshRequested) success(`Fresh report requested (${refresh.requestId}); run this again in about 30 minutes`);
+          else success('The stored report is under 30 days old; nothing requested');
+        }
+        table(
+          ['State', 'License', 'Type', 'Line of authority', 'Expires'],
+          pdb.licenses.map((l) => [l.state, l.licenseNumber ?? '', l.licenseType ?? '', l.lineOfAuthority ?? '', l.expirationDate ?? '']),
+        );
+      } catch (err) {
+        failWith('Could not read the PDB report', err);
+      }
+    });
 
   licensing
     .command('renew')

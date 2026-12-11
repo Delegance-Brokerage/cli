@@ -375,6 +375,33 @@ export interface BulkLicenseeResponse {
   failed: number;
 }
 
+export interface PdbLicense {
+  state: string;
+  licenseNumber: string | null;
+  licenseType: string | null;
+  lineOfAuthority: string | null;
+  expirationDate: string | null;
+}
+
+export interface PdbLicenses {
+  npn: string;
+  source: 'nipr_pdb_report' | 'nipr_pdb_feed';
+  /** When the stored license rows were written; null for a live feed answer. */
+  asOf: string | null;
+  /** The stored PDF: the day it was saved, a 15 minute link, and whether it is 30 days old or more. */
+  report: { asOf: string; stale: boolean; url: string; expiresAt: string } | null;
+  /** Today's refresh request, when there is one. */
+  refresh: { requestId: string; state: 'pending' | 'done'; outcome: string | null } | null;
+  licenses: PdbLicense[];
+}
+
+export interface PdbRefresh {
+  npn: string;
+  refreshRequested: boolean;
+  requestId: string | null;
+  reportAsOf: string | null;
+}
+
 export interface ReadinessBlocker {
   field: string;
   code: ReadinessBlockerCode;
@@ -720,6 +747,27 @@ export class LicensingModule {
     return this.write<IdentityLinkSent>('POST', `${BASE}/submitter-link`, body, opts);
   }
 
+  // ---------------------------------------------------------------- PDB
+
+  /**
+   * A producer's licenses from NIPR's Producer Database, for an NPN your
+   * account owns. For an own-NPN report, `report.url` is a 15 minute link to
+   * the stored PDF and `report.stale` means it is 30 days old or more.
+   *
+   * @example
+   * ```typescript
+   * const pdb = await client.licensing.getPdbLicenses('21282686');
+   * console.log(pdb.report?.asOf, pdb.licenses.length);
+   * ```
+   */
+  async getPdbLicenses(npn: string): Promise<PdbLicenses> {
+    return this.read<PdbLicenses>(`${BASE}/producers/${idSegment(npn, 'npn')}/pdb-licenses`);
+  }
+
+  /** Ask for a fresh own-NPN report. Nothing is requested while the stored one is under 30 days old. */
+  async refreshPdb(npn: string, opts?: IdempotencyOptions): Promise<PdbRefresh> {
+    return this.write<PdbRefresh>('POST', `${BASE}/producers/${idSegment(npn, 'npn')}/pdb-licenses`, undefined, opts);
+  }
   /** The licensee's attestation, signature and consent versions, newest first. A deleted licensee still answers. */
   async listAttestationVersions(id: string, opts: PageOptions = {}): Promise<Page<AttestationVersion>> {
     return this.page<AttestationVersion>(

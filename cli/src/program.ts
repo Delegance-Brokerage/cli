@@ -22,6 +22,7 @@ import { createPolicyCommand } from './commands/policy';
 import { createCOICommand } from './commands/coi';
 import { createSOVCommand } from './commands/sov';
 import { createAppetiteCommand } from './commands/appetite';
+import { createCapabilitiesCommand, createCheckCommand } from './commands/capabilities';
 import { createLeadCommand } from './commands/lead';
 import { createKnowledgeCommand } from './commands/knowledge';
 import { createOnboardingCommand } from './commands/onboarding';
@@ -149,6 +150,8 @@ export function createProgram(): Command {
   program.addCommand(createCOICommand());
   program.addCommand(createSOVCommand());
   program.addCommand(createAppetiteCommand());
+  program.addCommand(createCapabilitiesCommand());
+  program.addCommand(createCheckCommand());
   program.addCommand(createLeadCommand());
   program.addCommand(createKnowledgeCommand());
   program.addCommand(createOnboardingCommand());

@@ -174,6 +174,18 @@ describe('licensees', () => {
     expect([last().method, path(last())]).toEqual(['GET', `/api/v1/licensing/licensees/${LICENSEE_ID}/readiness`]);
   });
 
+  it('getPdbLicenses reads and refreshPdb posts the producer PDB route', async () => {
+    const l = licensing();
+    reply = { status: 200, json: { success: true, data: { npn: '21282686', source: 'nipr_pdb_report', asOf: null, report: null, refresh: null, licenses: [] }, traceId: 't' } };
+    expect((await l.getPdbLicenses('21282686')).npn).toBe('21282686');
+    expect([last().method, path(last())]).toEqual(['GET', '/api/v1/licensing/producers/21282686/pdb-licenses']);
+
+    reply = { status: 202, json: { success: true, data: { npn: '21282686', refreshRequested: true, requestId: '21282686-2026-12-20', reportAsOf: '2026-11-01' }, traceId: 't' } };
+    expect((await l.refreshPdb('21282686')).refreshRequested).toBe(true);
+    expect([last().method, path(last())]).toEqual(['POST', '/api/v1/licensing/producers/21282686/pdb-licenses']);
+    await expect(l.getPdbLicenses('')).rejects.toBeInstanceOf(ValidationError);
+  });
+
   it('encodes ids and refuses ".", ".." and empty ids without a request', async () => {
     await licensing().getLicensee('a/b?c');
     expect(path(last())).toBe('/api/v1/licensing/licensees/a%2Fb%3Fc');

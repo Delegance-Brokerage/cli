@@ -1,0 +1,793 @@
+[
+  {
+    "query": {
+      "naics": "238220",
+      "state": "NY",
+      "coverage": "gl"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-11-28T09:30:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "NY",
+        "coverage": "GL",
+        "band": "small"
+      },
+      "answer": "instant",
+      "scope": "class",
+      "meaning": "A bindable quote in minutes, online. The quote re-checks eligibility live when it starts.",
+      "next": {
+        "action": "start_quote",
+        "steps": [
+          {
+            "purpose": "list the fields the quote needs",
+            "http": {
+              "method": "POST",
+              "url": "https://portal.delegancebrokerage.com/api/v1/keyless/quotes/needs",
+              "headers": [
+                "X-Delegance-Install-Id"
+              ],
+              "body": {
+                "coverages": [
+                  "general_liability"
+                ]
+              }
+            },
+            "cli": "delegance quote needs --coverage gl",
+            "mcp_tool": {
+              "stdio": "quote_needs",
+              "hosted": "get_quote_questions"
+            }
+          },
+          {
+            "purpose": "start the quote with those fields",
+            "http": {
+              "method": "POST",
+              "url": "https://portal.delegancebrokerage.com/api/v1/keyless/quotes",
+              "headers": [
+                "X-Delegance-Install-Id"
+              ],
+              "body": {
+                "coverages": [
+                  "general_liability"
+                ],
+                "business": {
+                  "name": "<business name>",
+                  "description": "<what the business does>",
+                  "employees": "<employee count>",
+                  "address": {
+                    "street": "<street>",
+                    "city": "<city>",
+                    "state": "NY",
+                    "zip": "<zip>"
+                  }
+                }
+              }
+            },
+            "cli": "delegance quote start --coverage gl",
+            "mcp_tool": {
+              "stdio": "start_quote",
+              "hosted": "submit_quote_request"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "NY",
+      "coverage": "GL",
+      "size": "mid"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "NY",
+        "coverage": "GL",
+        "band": "mid"
+      },
+      "answer": "placeable",
+      "scope": "class",
+      "meaning": "Our licensed brokers place this coverage with an appointed market.",
+      "next": {
+        "action": "request_placement",
+        "steps": [
+          {
+            "purpose": "open an account so a broker can place the coverage",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "NY",
+      "coverage": "general_liability",
+      "revenue": 20000000
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "NY",
+        "coverage": "GL",
+        "band": "mid",
+        "revenue": 20000000
+      },
+      "answer": "placeable",
+      "scope": "class",
+      "meaning": "Our licensed brokers place this coverage with an appointed market.",
+      "next": {
+        "action": "request_placement",
+        "steps": [
+          {
+            "purpose": "open an account so a broker can place the coverage",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "541511",
+      "state": "NY",
+      "coverage": "gl"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "541511",
+        "state": "NY",
+        "coverage": "GL",
+        "band": "small"
+      },
+      "answer": "placeable",
+      "scope": "class",
+      "meaning": "Our licensed brokers place this coverage with an appointed market.",
+      "next": {
+        "action": "request_placement",
+        "steps": [
+          {
+            "purpose": "open an account so a broker can place the coverage",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "999999",
+      "state": "NY",
+      "coverage": "gl"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "999999",
+        "state": "NY",
+        "coverage": "GL",
+        "band": "small"
+      },
+      "answer": "not_supported",
+      "scope": "class",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "class_not_in_catalog",
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "state": "NJ",
+      "coverage": "gl"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "state": "NJ",
+        "coverage": "GL",
+        "band": "small"
+      },
+      "answer": "placeable",
+      "scope": "some_classes",
+      "meaning": "Our licensed brokers place this coverage with an appointed market. This holds for some classes in this state, not every class.",
+      "next": {
+        "action": "request_placement",
+        "steps": [
+          {
+            "purpose": "open an account so a broker can place the coverage",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "state": "NY",
+      "coverage": "gl"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-11-28T09:30:00.000Z",
+      "query": {
+        "state": "NY",
+        "coverage": "GL",
+        "band": "small"
+      },
+      "answer": "instant",
+      "scope": "some_classes",
+      "meaning": "A bindable quote in minutes, online. The quote re-checks eligibility live when it starts. This holds for some classes in this state, not every class.",
+      "next": {
+        "action": "start_quote",
+        "steps": [
+          {
+            "purpose": "list the fields the quote needs",
+            "http": {
+              "method": "POST",
+              "url": "https://portal.delegancebrokerage.com/api/v1/keyless/quotes/needs",
+              "headers": [
+                "X-Delegance-Install-Id"
+              ],
+              "body": {
+                "coverages": [
+                  "general_liability"
+                ]
+              }
+            },
+            "cli": "delegance quote needs --coverage gl",
+            "mcp_tool": {
+              "stdio": "quote_needs",
+              "hosted": "get_quote_questions"
+            }
+          },
+          {
+            "purpose": "start the quote with those fields",
+            "http": {
+              "method": "POST",
+              "url": "https://portal.delegancebrokerage.com/api/v1/keyless/quotes",
+              "headers": [
+                "X-Delegance-Install-Id"
+              ],
+              "body": {
+                "coverages": [
+                  "general_liability"
+                ],
+                "business": {
+                  "name": "<business name>",
+                  "description": "<what the business does>",
+                  "employees": "<employee count>",
+                  "address": {
+                    "street": "<street>",
+                    "city": "<city>",
+                    "state": "NY",
+                    "zip": "<zip>"
+                  }
+                }
+              }
+            },
+            "cli": "delegance quote start --coverage gl",
+            "mcp_tool": {
+              "stdio": "start_quote",
+              "hosted": "submit_quote_request"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "TX",
+      "coverage": "gl"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "TX",
+        "coverage": "GL",
+        "band": "small"
+      },
+      "answer": "not_supported",
+      "scope": "class",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "not_licensed",
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "CA",
+      "coverage": "gl"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "CA",
+        "coverage": "GL",
+        "band": "small"
+      },
+      "answer": "not_supported",
+      "scope": "class",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "not_licensed",
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "541511",
+      "state": "NY",
+      "coverage": "cyber"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-11-28T09:30:00.000Z",
+      "query": {
+        "naics": "541511",
+        "state": "NY",
+        "coverage": "CYBER",
+        "band": "small"
+      },
+      "answer": "not_supported",
+      "scope": "class",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "no_appetite",
+      "instant_possible_with": [
+        "revenue"
+      ],
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "541511",
+      "state": "NY",
+      "coverage": "cyber",
+      "revenue": 2000000
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-11-28T09:30:00.000Z",
+      "query": {
+        "naics": "541511",
+        "state": "NY",
+        "coverage": "CYBER",
+        "band": "small",
+        "revenue": 2000000
+      },
+      "answer": "instant",
+      "scope": "class",
+      "meaning": "A bindable quote in minutes, online. The quote re-checks eligibility live when it starts.",
+      "next": {
+        "action": "start_quote",
+        "steps": [
+          {
+            "purpose": "list the fields the quote needs",
+            "http": {
+              "method": "POST",
+              "url": "https://portal.delegancebrokerage.com/api/v1/keyless/quotes/needs",
+              "headers": [
+                "X-Delegance-Install-Id"
+              ],
+              "body": {
+                "coverages": [
+                  "cyber"
+                ]
+              }
+            },
+            "cli": "delegance quote needs --coverage cyber",
+            "mcp_tool": {
+              "stdio": "quote_needs",
+              "hosted": "get_quote_questions"
+            }
+          },
+          {
+            "purpose": "start the quote with those fields",
+            "http": {
+              "method": "POST",
+              "url": "https://portal.delegancebrokerage.com/api/v1/keyless/quotes",
+              "headers": [
+                "X-Delegance-Install-Id"
+              ],
+              "body": {
+                "coverages": [
+                  "cyber"
+                ],
+                "business": {
+                  "name": "<business name>",
+                  "description": "<what the business does>",
+                  "employees": "<employee count>",
+                  "address": {
+                    "street": "<street>",
+                    "city": "<city>",
+                    "state": "NY",
+                    "zip": "<zip>"
+                  }
+                }
+              }
+            },
+            "cli": "delegance quote start --coverage cyber",
+            "mcp_tool": {
+              "stdio": "start_quote",
+              "hosted": "submit_quote_request"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "541511",
+      "state": "NY",
+      "coverage": "cyber",
+      "revenue": 9000000
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "541511",
+        "state": "NY",
+        "coverage": "CYBER",
+        "band": "small",
+        "revenue": 9000000
+      },
+      "answer": "not_supported",
+      "scope": "class",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "no_appetite",
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "NY",
+      "coverage": "wc"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "NY",
+        "coverage": "WC",
+        "band": "small"
+      },
+      "answer": "placeable",
+      "scope": "class",
+      "meaning": "Our licensed brokers place this coverage with an appointed market.",
+      "next": {
+        "action": "request_placement",
+        "steps": [
+          {
+            "purpose": "open an account so a broker can place the coverage",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "OH",
+      "coverage": "wc"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "OH",
+        "coverage": "WC",
+        "band": "small"
+      },
+      "answer": "not_supported",
+      "scope": "class",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "state_fund_only",
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "WY",
+      "coverage": "workers_comp"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "WY",
+        "coverage": "WC",
+        "band": "small"
+      },
+      "answer": "not_supported",
+      "scope": "class",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "state_fund_only",
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "OH",
+      "coverage": "bond"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "OH",
+        "coverage": "BOND",
+        "band": "small"
+      },
+      "answer": "placeable",
+      "scope": "class",
+      "meaning": "Our licensed brokers place this coverage with an appointed market.",
+      "next": {
+        "action": "request_placement",
+        "steps": [
+          {
+            "purpose": "open an account so a broker can place the coverage",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "NY",
+      "coverage": "surety"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "NY",
+        "coverage": "BOND",
+        "band": "small"
+      },
+      "answer": "placeable",
+      "scope": "class",
+      "meaning": "Our licensed brokers place this coverage with an appointed market.",
+      "next": {
+        "action": "request_placement",
+        "steps": [
+          {
+            "purpose": "open an account so a broker can place the coverage",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "541511",
+      "state": "NJ",
+      "coverage": "flood"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "541511",
+        "state": "NJ",
+        "coverage": "FLOOD",
+        "band": "small"
+      },
+      "answer": "placeable",
+      "scope": "class",
+      "meaning": "Our licensed brokers place this coverage with an appointed market.",
+      "next": {
+        "action": "request_placement",
+        "steps": [
+          {
+            "purpose": "open an account so a broker can place the coverage",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "state": "NY",
+      "coverage": "flood"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "state": "NY",
+        "coverage": "FLOOD",
+        "band": "small"
+      },
+      "answer": "not_supported",
+      "scope": "some_classes",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "no_appetite",
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "query": {
+      "naics": "238220",
+      "state": "NY",
+      "coverage": "env"
+    },
+    "answer": {
+      "schema": "delegance.capabilities.v1",
+      "version": "cc_0123456789abcdef",
+      "generated_at": "2026-11-25T09:30:00.000Z",
+      "valid_through": "2026-12-06T23:45:00.000Z",
+      "query": {
+        "naics": "238220",
+        "state": "NY",
+        "coverage": "ENV",
+        "band": "small"
+      },
+      "answer": "not_supported",
+      "scope": "class",
+      "meaning": "No appointed market in our data shows appetite for this. A broker can review the risk.",
+      "reason": "no_appetite",
+      "next": {
+        "action": "broker_review",
+        "steps": [
+          {
+            "purpose": "open an account and ask a broker to review the risk",
+            "url": "https://portal.delegancebrokerage.com/onboarding",
+            "cli": "delegance signup"
+          }
+        ]
+      }
+    }
+  }
+]

@@ -10,7 +10,7 @@
  * its user's permission, and passes structured answers back.
  */
 
-import { DeleganceClient, DeleganceError } from '@delegance/sdk';
+import { DeleganceClient, DeleganceError, NotFoundError } from '@delegance/sdk';
 import type { CreateLicenseeInput, LicensingMode, SandboxScenario } from '@delegance/sdk';
 import {
   LICENSING_ATTESTATION_DETAIL_VERSION,
@@ -110,6 +110,26 @@ const AGENT_ANSWERS_SCHEMA = {
   },
 };
 
+const CAPABILITY_SCHEMA = {
+  type: 'object',
+  properties: {
+    naics: { ...str, description: 'Six-digit NAICS code; leave out for a coverage-and-state answer' },
+    state: { ...str, description: 'Two-letter state code, e.g. "NY"' },
+    coverage: { ...str, description: 'Coverage, e.g. "gl", "wc", "bop", "cyber", "property", "auto", "umbrella", "professional", "bond", "flood"' },
+    size: { type: 'string', enum: ['small', 'mid'] },
+    employees: { type: 'number' },
+    revenue: { type: 'number', description: 'Annual revenue in dollars' },
+  },
+  required: ['state', 'coverage'],
+};
+
+/** The check body: the same fields the HTTP route and `delegance check` send. */
+export function capabilityBody(a: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { state: a.state, coverage: a.coverage };
+  for (const k of ['naics', 'size', 'employees', 'revenue']) if (a[k] !== undefined && a[k] !== null && a[k] !== '') out[k] = a[k];
+  return out;
+}
+
 function riskBody(a: Record<string, unknown>): Record<string, unknown> {
   return {
     coverages: a.coverages,
@@ -148,6 +168,21 @@ export const STDIO_TOOLS: ToolDef[] = [
     inputSchema: RISK_SCHEMA,
     run: async (a) => {
       try { return ok(await keylessPost('appetite', riskBody(a))); } catch (e) { return apiError(e); }
+    },
+  },
+  {
+    name: 'check_capability',
+    title: 'Check placement capability',
+    description:
+      'Whether Delegance can quote a business instantly online, place it through a licensed broker, or not at all, '
+      + 'for a NAICS class, state and coverage, with the next call to make. Names no carrier. No API key. Files nothing.',
+    tier: 'quote',
+    inputSchema: CAPABILITY_SCHEMA,
+    run: async (a) => {
+      try { return ok(await keylessPost('capabilities/check', capabilityBody(a))); } catch (e) {
+        if (e instanceof KeylessApiError && e.status === 404) return fail({ code: 'capability_catalog_unavailable', status: 404, message: 'The capability catalog is not available right now.' });
+        return apiError(e);
+      }
     },
   },
   {
@@ -377,6 +412,30 @@ export const STDIO_TOOLS: ToolDef[] = [
       const client = keyedClient();
       if (!client) return needKey('licensing_check_readiness');
       try { return ok((await client.licensing.readiness(String(a.licensee_id ?? ''))) as unknown as Record<string, unknown>); } catch (e) { return apiError(e); }
+    },
+  },
+  {
+    name: 'licensing_get_pdb',
+    title: "Get a producer's NIPR PDB licenses and report",
+    description: `A producer's licenses from NIPR's Producer Database (state, number, type, line of authority, expiry), for an NPN your account owns. For your own NPN, report.url is a 15 minute link to the stored PDF and report.stale means it is 30 days old or more; fresh: true asks for a new one (nothing is requested while the stored one is under 30 days old). ${LICENSING_PRIVACY_NOTE} Servicing: needs an API key.`,
+    tier: 'servicing',
+    inputSchema: { type: 'object', properties: { npn: str, fresh: { type: 'boolean' } }, required: ['npn'] },
+    run: async (a) => {
+      const client = keyedClient();
+      if (!client) return needKey('licensing_get_pdb');
+      try {
+        const npn = String(a.npn ?? '');
+        const refresh = a.fresh === true ? await client.licensing.refreshPdb(npn) : null;
+        let pdb: Record<string, unknown>;
+        try {
+          pdb = (await client.licensing.getPdbLicenses(npn)) as unknown as Record<string, unknown>;
+        } catch (e) {
+          // A first pull: the request went in and nothing is stored yet.
+          if (!(refresh?.refreshRequested && e instanceof NotFoundError)) throw e;
+          pdb = { npn, report: null, licenses: [] };
+        }
+        return ok({ ...pdb, ...(refresh ? { refreshRequest: refresh } : {}) });
+      } catch (e) { return apiError(e); }
     },
   },
   {

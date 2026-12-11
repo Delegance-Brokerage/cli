@@ -87,6 +87,7 @@ export function renderAgentGuide(cli = 'delegance'): string {
     '  files nothing. Never send SSNs, FEINs, dates of birth, NIPR or other passwords, cards or bank numbers.',
     '  A renewal whose fee is above its cap pauses at action_needed. Only after the user approves a new cap:',
     `  ${cli} licensing approve-fee <renewalId> --fee-cap <cents> --approved-by-name <n> --approved-by-email <e> --json`,
+    `  ${cli} licensing pdb <npn> [--fresh] --json: a producer's NIPR PDB licenses and report, for an NPN your account owns.`,
     '',
     'WORKFLOWS (common jobs, step by step; each step is a command above)',
     `  ${cli} workflow list --json, then ${cli} workflow run <name> --param name=value ... --json`,

@@ -35,6 +35,8 @@ const lic = vi.hoisted(() => ({
   doctor: vi.fn(),
   listAudit: vi.fn(),
   listAttestationVersions: vi.fn(),
+  getPdbLicenses: vi.fn(),
+  refreshPdb: vi.fn(),
 }));
 vi.mock('../utils/client', async (importOriginal) => {
   const real = await importOriginal<typeof import('../utils/client')>();
@@ -158,6 +160,7 @@ describe('command tree', () => {
       'licensing licensee list',
       'licensing licensee readiness',
       'licensing licensee show',
+      'licensing pdb',
       'licensing receipt',
       'licensing receipts',
       'licensing renew',
@@ -484,6 +487,46 @@ describe('licensing webhook', () => {
   });
 });
 
+describe('licensing pdb', () => {
+  const PDB = {
+    npn: '21282686', source: 'nipr_pdb_report', asOf: '2026-11-23T19:45:00Z',
+    report: { asOf: '2026-11-23', stale: false, url: 'https://s3.example/signed', expiresAt: '2026-11-23T20:00:00Z' },
+    refresh: null,
+    licenses: [{ state: 'NY', licenseNumber: 'BR-1905155', licenseType: 'Business Entity', lineOfAuthority: 'Property', expirationDate: '2027-06-30' }],
+  };
+
+  it('prints the licenses and the report link, and asks for nothing without --fresh', async () => {
+    lic.getPdbLicenses.mockResolvedValue(PDB);
+    const r = await run(['licensing', 'pdb', '21282686']);
+    expect(r.exitCode).toBeNull();
+    expect(lic.getPdbLicenses).toHaveBeenCalledWith('21282686');
+    expect(lic.refreshPdb).not.toHaveBeenCalled();
+    const printed = `${r.out}\n${stdout.join('')}`;
+    expect(printed).toContain('https://s3.example/signed');
+    expect(printed).toContain('BR-1905155');
+  });
+
+  it('--fresh asks for a refresh first and --json returns both', async () => {
+    lic.refreshPdb.mockResolvedValue({ npn: '21282686', refreshRequested: true, requestId: '21282686-2026-12-20', reportAsOf: '2026-11-01' });
+    lic.getPdbLicenses.mockResolvedValue({ ...PDB, report: { ...PDB.report, asOf: '2026-11-01', stale: true } });
+    await run(['licensing', 'pdb', '21282686', '--fresh', '--json']);
+    expect(lic.refreshPdb).toHaveBeenCalledWith('21282686');
+    const body = JSON.parse(stdout.join(''));
+    expect(body.data ?? body).toMatchObject({ npn: '21282686', report: { stale: true }, refreshRequest: { refreshRequested: true } });
+  });
+});
+
+describe('licensing pdb, first pull', () => {
+  it('--fresh with no report stored yet keeps the accepted request and exits 0', async () => {
+    lic.refreshPdb.mockResolvedValue({ npn: '21282686', refreshRequested: true, requestId: '21282686-2026-12-20', reportAsOf: null });
+    lic.getPdbLicenses.mockRejectedValue(new NotFoundError('PDB report not found', undefined, 'trace-1'));
+    const r = await run(['licensing', 'pdb', '21282686', '--fresh', '--json']);
+    expect(r.exitCode).toBeNull();
+    const body = JSON.parse(stdout.join(''));
+    expect(body.data ?? body).toMatchObject({ npn: '21282686', report: null, licenses: [], refreshRequest: { requestId: '21282686-2026-12-20' } });
+  });
+});
+
 describe('licensing doctor', () => {
   const report = (verdict: 'pass' | 'fail') => ({
     verdict,
@@ -530,6 +573,7 @@ describe('stdio MCP licensing tools', () => {
     'licensing_list_receipts',
     'licensing_list_audit',
     'licensing_list_attestation_versions',
+    'licensing_get_pdb',
     'licensing_doctor',
   ];
   const tool = (n: string) => STDIO_TOOLS.find((t) => t.name === n)!;

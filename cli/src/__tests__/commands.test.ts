@@ -59,7 +59,7 @@ describe('command tree', () => {
 
   it('registers every top-level command', () => {
     expect(program.commands.map(c => c.name()).sort()).toEqual([
-      'acord', 'actions', 'agent-guide', 'appetite', 'ask', 'auth', 'billing', 'bind', 'bond', 'bor', 'claim', 'coi', 'company', 'compliance',
+'acord', 'actions', 'agent-guide', 'appetite', 'ask', 'auth', 'billing', 'bind', 'bond', 'bor', 'capabilities', 'check', 'claim', 'coi', 'company', 'compliance',
       'config', 'coverage', 'doc', 'endorsement', 'feedback', 'keys', 'knowledge', 'lead', 'legal', 'licensing', 'login', 'mcp', 'meeting',
       'onboarding', 'pay', 'policy', 'portal', 'quote', 'renewal', 'signup', 'sov', 'team', 'terms', 'usage', 'verify', 'whoami', 'workflow',
     ]);
@@ -83,7 +83,7 @@ describe('command tree', () => {
     ['claim', ['file', 'list', 'status']],
     ['terms', ['accept']],
     ['policy', ['cancel', 'cancellation', 'docs', 'expiring', 'get', 'list', 'sign']],
-    ['licensing', ['approve-fee', 'audit', 'doctor', 'licensee', 'receipt', 'receipts', 'renew', 'status', 'webhook']],
+    ['licensing', ['approve-fee', 'audit', 'doctor', 'licensee', 'pdb', 'receipt', 'receipts', 'renew', 'status', 'webhook']],
   ])('%s has its subcommands', (name, expected) => {
     expect(subcommands(program, name)).toEqual(expected);
   });
