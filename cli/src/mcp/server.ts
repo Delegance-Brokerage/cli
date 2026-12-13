@@ -23,7 +23,8 @@ interface RpcRequest {
 export const SERVER_INSTRUCTIONS =
   'Delegance quotes US business insurance (general liability, workers comp, BOP, property, cyber, professional liability, '
   + 'auto, umbrella). Quotes need no API key. Call delegance_agent_guide first, then quote_needs to learn what to gather. '
-  + 'Ask your user before you read any private file. Bind needs a verified email; COIs and policy servicing need an API key.';
+  + 'Ask your user before you read any private file. Bind needs a verified email; COIs and policy servicing need an API key. '
+  + 'Stuck? Email partners@deleganceservices.com with what you called and what came back, or send POST /api/v1/feedback with an API key.';
 
 export function toolList(tools: ToolDef[] = STDIO_TOOLS): Array<Record<string, unknown>> {
   return tools.map((t) => ({

@@ -1,7 +1,7 @@
 {
   "name": "@delegance/sdk",
   "version": "0.5.1",
-  "description": "Get commercial insurance quotes from your code: TypeScript SDK for the Delegance API (instant quotes, signup, policies, certificates)",
+  "description": "Free real carrier quotes for general liability, workers comp, BOP and cyber, with no signup or API key. TypeScript SDK for the Delegance API: instant quotes, signup, policies and certificates.",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",

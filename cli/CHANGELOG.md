@@ -8,6 +8,15 @@ for a new API version date and is announced here first. A release that can no
 longer work against the live API may be refused with HTTP 426 and an upgrade
 command (today that list holds only 0.2.x).
 
+## 0.5.2 (2026-12-12)
+
+Listing metadata only; no command changes.
+
+- `mcpName` is `com.delegancebrokerage/insurance`, so the official MCP
+  registry lists this stdio server beside the hosted one in one entry.
+- The package description leads with free carrier quotes that need no signup
+  or API key.
+
 ## 0.5.1 (2026-12-08)
 
 Keyless answers that always move an agent forward. Needs `@delegance/sdk` 0.5.0.

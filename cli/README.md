@@ -216,6 +216,7 @@ delegance ask "Does my GL policy cover products liability?"
 | `ask` / `chat` | Ask the Orin assistant about your coverage |
 | `knowledge` | Search notecards and read the facts extracted from a document |
 | `appetite` | Match a business to the carriers that will write it |
+| `capabilities` / `check` | What Delegance can place by coverage and state, and whether one business can get an instant quote (no API key) |
 | `lead` | Send a prospect business to Delegance |
 | `onboarding` | Show setup status, send the verification email, wait for a state |
 | `company` | Show your company and set the default |

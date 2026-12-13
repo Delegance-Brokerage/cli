@@ -14,18 +14,21 @@ const pkg = JSON.parse(read('package.json'));
 describe('distribution files', () => {
   it('server.json names the package, its version and the mcp command', () => {
     const server = JSON.parse(read('server.json'));
+    // The registry accepts the npm package only when its published mcpName
+    // equals the server name exactly.
     expect(server.name).toBe(pkg.mcpName);
-    expect(server.version).toBe(pkg.version);
     expect(server.description.length).toBeLessThanOrEqual(100);
     const npm = server.packages.find((p: { registryType: string }) => p.registryType === 'npm');
     expect(npm).toMatchObject({ identifier: pkg.name, version: pkg.version, transport: { type: 'stdio' } });
     expect(npm.packageArguments).toEqual([{ type: 'positional', value: 'mcp' }]);
   });
 
-  it('server.json lists the stdio package only; the hosted server has its own registry entry', () => {
-    // com.delegancebrokerage/insurance has carried the hosted /api/mcp remote
-    // since 2026-10-27. A second remote here would list the same server twice.
-    expect(JSON.parse(read('server.json')).remotes).toBeUndefined();
+  it('server.json is one entry: the hosted remote beside the stdio package', () => {
+    // Since 1.2.0, com.delegancebrokerage/insurance carries both, so an agent
+    // that finds the server finds the keyless local install too.
+    expect(JSON.parse(read('server.json')).remotes).toEqual([
+      { type: 'streamable-http', url: 'https://portal.delegancebrokerage.com/api/mcp' },
+    ]);
   });
 
   it('the Cursor plugin runs this version of the mcp command', () => {

@@ -1,7 +1,7 @@
 {
   "name": "@delegance/cli",
-  "version": "0.5.1",
-  "description": "Business insurance quotes for AI coding agents and the terminal: general liability, workers comp, BOP, cyber, professional liability. Real carrier quotes with no API key, certificates of insurance (COI), policies, claims. CLI plus MCP server.",
+  "version": "0.5.2",
+  "description": "Free real carrier quotes for general liability, workers comp, BOP and cyber, with no signup or API key. CLI and stdio MCP server for AI agents and the terminal. With an API key: certificates of insurance (COI), policies and claims.",
   "bin": {
     "delegance": "dist/bin/delegance.js"
   },
@@ -99,5 +99,5 @@
     "esbuild": "^0.28.1",
     "minimatch": "^11.0.7"
   },
-  "mcpName": "io.github.Delegance-Brokerage/delegance"
+  "mcpName": "com.delegancebrokerage/insurance"
 }

@@ -3,7 +3,7 @@ import { currentAgent } from './utils/agent-detect';
 import { getInstallId } from './utils/install-id';
 
 /** Kept equal to package.json "version"; a unit test fails on drift. */
-export const CLI_VERSION = '0.5.1';
+export const CLI_VERSION = '0.5.2';
 
 /**
  * `delegance-cli/0.5.1 delegance-sdk/0.5.0 (node v22.1.0; linux) agent/claude-code`.
