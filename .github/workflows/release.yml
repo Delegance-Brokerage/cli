@@ -1,0 +1,168 @@
+# Publish @delegance/sdk, @delegance/cli and the MCP registry entry from a
+# version tag. No stored token: npm trusted publishing and the MCP registry's
+# GitHub OIDC login both use this run's id-token.
+#
+# This file is written by the delegance-app mirror sync
+# (scripts/oss-mirror/template/). Edit it there; an edit here is overwritten.
+# Release steps: docs/features/oss-cli-mirror.md in delegance-app.
+#
+# A tag vX.Y.Z must equal cli/package.json's version. Each package publishes
+# only when npm lacks its version, and the registry entry only when the
+# registry lacks it, so a re-run after a partial failure finishes the rest.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, e.g. v0.4.1
+        required: true
+      dry_run:
+        description: Build, test and pack only. Publishes nothing.
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # the GitHub release
+  id-token: write # npm trusted publishing + provenance, MCP registry login
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # Actions sets CI=true, and the CLI's prompt guard refuses every prompt under
+  # CI, so the TTY prompt tests would fail here and nowhere else.
+  CI: ''
+  TAG: ${{ inputs.tag || github.ref_name }}
+  # A manual run publishes only on an explicit false. format() reads a boolean
+  # input and the string "true" from `gh workflow run -f` the same way.
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) != 'false' && 'true' || 'false' }}
+  MCP_PUBLISHER_VERSION: v1.8.9
+  MCP_PUBLISHER_SHA256: 4d527ca8f1ced0394c962dc925c2a4a4addef441cbefd62501c875e9481823a8
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Tag shape
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version tag"; exit 1; }'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+
+      # Any tag the remote holds counts, lightweight or annotated. The check
+      # runs before anything publishes, so the GitHub release step at the end
+      # never fails on the tag after npm and the MCP registry have published.
+      - name: Tag is on the remote
+        run: git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || { echo "::error::tag $TAG is not on the remote"; exit 1; }
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: |
+            sdk/package-lock.json
+            cli/package-lock.json
+
+      - name: Versions match the tag
+        id: v
+        run: |
+          set -euo pipefail
+          cli=$(node -p "require('./cli/package.json').version")
+          sdk=$(node -p "require('./sdk/package.json').version")
+          mcp=$(node -p "require('./cli/server.json').version")
+          [ "v$cli" = "$TAG" ] || { echo "::error::tag $TAG but cli/package.json is $cli"; exit 1; }
+          [ "$mcp" = "$cli" ] || { echo "::error::cli/server.json is $mcp, cli/package.json is $cli"; exit 1; }
+          # The registry entry tells clients which npm version to run.
+          pkg=$(node -p "(require('./cli/server.json').packages || []).filter((p) => p.registryType === 'npm').map((p) => p.version).join(' ')")
+          [ "$pkg" = "$cli" ] || { echo "::error::cli/server.json npm package is '$pkg', cli/package.json is $cli"; exit 1; }
+          echo "cli=$cli" >> "$GITHUB_OUTPUT"
+          echo "sdk=$sdk" >> "$GITHUB_OUTPUT"
+          for p in "@delegance/sdk@$sdk:sdk" "@delegance/cli@$cli:cli"; do
+            if npm view "${p%%:*}" version >/dev/null 2>&1; then
+              echo "${p##*:}_new=false" >> "$GITHUB_OUTPUT"; echo "${p%%:*} is already on npm"
+            else
+              echo "${p##*:}_new=true" >> "$GITHUB_OUTPUT"; echo "${p%%:*} will publish"
+            fi
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "https://registry.modelcontextprotocol.io/v0/servers/$(node -p "encodeURIComponent(require('./cli/server.json').name)")/versions/$cli")
+          echo "MCP registry answered $code for $cli"
+          case "$code" in
+            200) echo "mcp_new=false" >> "$GITHUB_OUTPUT" ;;
+            404) echo "mcp_new=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::MCP registry lookup answered $code; cannot tell whether $cli is published"; exit 1 ;;
+          esac
+
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - run: npm install -g npm@11
+
+      - name: SDK build and test
+        working-directory: sdk
+        run: npm ci && npm run build && npm test
+
+      - name: Publish @delegance/sdk
+        if: steps.v.outputs.sdk_new == 'true'
+        working-directory: sdk
+        run: |
+          if [ "$DRY_RUN" = true ]; then npm pack --dry-run
+          else npm publish --provenance --access public; fi
+
+      - name: Wait for the SDK on the registry
+        if: steps.v.outputs.sdk_new == 'true' && env.DRY_RUN != 'true'
+        run: |
+          for i in $(seq 1 30); do
+            npm view "@delegance/sdk@${{ steps.v.outputs.sdk }}" version >/dev/null 2>&1 && exit 0
+            sleep 10
+          done
+          echo "::error::@delegance/sdk@${{ steps.v.outputs.sdk }} not visible after 5 minutes"; exit 1
+
+      # Every run builds and tests the CLI, so a dry run of a tag already on npm
+      # still checks it.
+      - name: CLI build and test
+        working-directory: cli
+        run: npm ci && npm run build && npm test
+
+      # prepublishOnly builds, tests and checks the SDK version is published;
+      # prepack swaps file:../sdk for the published range.
+      - name: Publish @delegance/cli
+        if: steps.v.outputs.cli_new == 'true' || env.DRY_RUN == 'true'
+        working-directory: cli
+        run: |
+          if [ "$DRY_RUN" = true ]; then npm pack --dry-run
+          else npm publish --provenance --access public; fi
+
+      - name: MCP registry
+        if: steps.v.outputs.mcp_new == 'true' || env.DRY_RUN == 'true'
+        working-directory: cli
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/mcp-publisher.tgz \
+            "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz"
+          echo "$MCP_PUBLISHER_SHA256  /tmp/mcp-publisher.tgz" | sha256sum -c -
+          tar -xzf /tmp/mcp-publisher.tgz -C /tmp mcp-publisher
+          /tmp/mcp-publisher validate
+          if [ "$DRY_RUN" = true ]; then echo "dry run: registry publish skipped"; exit 0; fi
+          /tmp/mcp-publisher login github-oidc
+          /tmp/mcp-publisher publish
+
+      - name: GitHub release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
+          section() { awk -v v="$2" '$0 ~ "^## "v"( |$)" {on=1; next} on && /^## / {exit} on {print}' "$1"; }
+          {
+            echo "## @delegance/cli ${{ steps.v.outputs.cli }}"; section cli/CHANGELOG.md "${{ steps.v.outputs.cli }}"
+            echo; echo "## @delegance/sdk ${{ steps.v.outputs.sdk }}"; section sdk/CHANGELOG.md "${{ steps.v.outputs.sdk }}"
+            echo; echo "npm: https://www.npmjs.com/package/@delegance/cli/v/${{ steps.v.outputs.cli }}"
+          } > /tmp/notes.md
+          gh release create "$TAG" --title "$TAG" --notes-file /tmp/notes.md

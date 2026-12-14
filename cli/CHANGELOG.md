@@ -8,6 +8,14 @@ for a new API version date and is announced here first. A release that can no
 longer work against the live API may be refused with HTTP 426 and an upgrade
 command (today that list holds only 0.2.x).
 
+## Unreleased
+
+- `quote start --json` without answers prints `still_needed`: the questions
+  the session still needs from you, each with its id and label, after we
+  answered what your records, the safe No on hazard questions and closed
+  follow-ups cover. `assumptions` names the hazard questions we answered No
+  for you. Both are empty on an older server.
+
 ## 0.5.2 (2026-12-12)
 
 Listing metadata only; no command changes.

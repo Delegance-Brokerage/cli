@@ -80,6 +80,14 @@ export interface InstantSession {
   underwriterReview?: { carriers: { carrierId: string; name: string }[]; message: string };
   /** Present only when workers' comp was requested. Absent on older servers. */
   wcMarket?: WcMarket;
+  /**
+   * The required questions still blank after we answered what your records,
+   * the safe No on hazard knockouts and closed follow-ups cover. Ask your user
+   * only these. Absent on older servers.
+   */
+  stillNeeded?: { id: string; label: string }[];
+  /** One line naming what we answered No for you, to show as written; null when nothing was assumed. */
+  assumptions?: string | null;
 }
 
 export interface InstantSubmitResult {

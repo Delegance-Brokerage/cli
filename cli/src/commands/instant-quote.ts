@@ -943,7 +943,14 @@ export function addInstantQuoteCommands(quote: Command): void {
         process.exit(1);
       } else if (options.json) {
         // Machine mode without answers: print the questions and stop.
-        json({ submissionId: session.submissionId, sessionVersion: session.sessionVersion, questions: session.questions });
+        json({
+          submissionId: session.submissionId,
+          sessionVersion: session.sessionVersion,
+          questions: session.questions,
+          // What the user still has to answer, by id and plain label; the rest is answered for them.
+          still_needed: session.stillNeeded ?? [],
+          assumptions: session.assumptions ?? null,
+        });
         return;
       } else {
         const asked = await askQuestions(session.questions);
