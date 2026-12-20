@@ -97,7 +97,8 @@
   },
   "overrides": {
     "esbuild": "^0.28.1",
-    "minimatch": "^11.0.7"
+    "minimatch": "^11.0.7",
+    "vite": "~8.3.7"
   },
   "mcpName": "com.delegancebrokerage/insurance"
 }
