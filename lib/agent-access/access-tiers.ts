@@ -394,6 +394,8 @@ export const HOSTED_MCP_TOOL_TIERS: Readonly<Record<string, AccessTier>> = Objec
   file_claim: 'servicing',
   list_claims: 'servicing',
   get_claim_status: 'servicing',
+  // The company's own loss-run analysis (docs/features/loss-analysis.md).
+  get_loss_analysis: 'servicing',
   claim_first_response: 'servicing',
   get_carrier_claims_contact: 'servicing',
   add_claim_attachment: 'servicing',
