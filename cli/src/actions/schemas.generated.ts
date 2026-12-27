@@ -290,7 +290,7 @@ export const GENERATED_ACTIONS: Readonly<Record<string, GeneratedAction>> = {
           "type": "string"
         },
         "current_value": {
-          "description": "Current (incorrect) value — helps verify the right field",
+          "description": "Current (incorrect) value, used to verify the right field",
           "type": "string"
         },
         "document_id": {
@@ -486,7 +486,8 @@ export const GENERATED_ACTIONS: Readonly<Record<string, GeneratedAction>> = {
               "policies",
               "addresses",
               "contacts",
-              "subsidiaries"
+              "subsidiaries",
+              "sourced_facts"
             ],
             "type": "string"
           },
@@ -1340,7 +1341,7 @@ export const GENERATED_ACTIONS: Readonly<Record<string, GeneratedAction>> = {
     "inputSchema": {
       "properties": {
         "state": {
-          "description": "Optional US state full name or 2-letter code (e.g. \"Texas\", \"TX\"). Defaults to the company's primary operating state.",
+          "description": "Optional US state full name or 2-letter code (e.g. \"Texas\", \"TX\"). Omit it to get the bonds the company's licenses require in EVERY licensed state; suggestions then use the primary operating state.",
           "type": "string"
         }
       },

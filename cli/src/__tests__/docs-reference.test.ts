@@ -47,6 +47,13 @@ describe('commands reference', () => {
     expect(prose).not.toMatch(/(?<!\\)[<{]/);
   });
 
+  // A repeatable option defaults to [], which printed as an empty code span.
+  it('leaves out an empty default', () => {
+    const page = renderCommandReference(program);
+    expect(page).not.toContain('(default: ``)');
+    expect(page).toContain('| `-p, --param <name=value>` | A workflow value; repeat for more |');
+  });
+
   // The public CLI export ships without the docs app, so skip there.
   it.skipIf(!existsSync(PAGE))('matches the checked-in docs page (run cli/scripts/gen-command-docs.ts)', () => {
     expect(readFileSync(PAGE, 'utf8')).toBe(renderCommandReference(program));

@@ -86,9 +86,9 @@ function cell(text: string): string {
 }
 
 function optionRow(opt: Option): string {
-  const def = opt.defaultValue !== undefined && opt.defaultValue !== true && opt.defaultValue !== false
-    ? ` (default: \`${String(opt.defaultValue)}\`)`
-    : '';
+  // A repeatable option defaults to [], and String([]) is empty: print no default then.
+  const shown = opt.defaultValue === undefined || typeof opt.defaultValue === 'boolean' ? '' : String(opt.defaultValue);
+  const def = shown ? ` (default: \`${shown}\`)` : '';
   // A pipe in flags (`<yes|no>`) would end the table cell inside the code span.
   return `| \`${opt.flags.replace(/\|/g, '\\|')}\` | ${cell(opt.description ?? '')}${def} |`;
 }
