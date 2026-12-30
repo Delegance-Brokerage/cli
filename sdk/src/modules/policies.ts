@@ -6,7 +6,7 @@
 
 import { randomUUID } from 'crypto';
 import { HttpClient } from '../utils/http';
-import { NotFoundError } from '../types';
+import { NotFoundError, ValidationError } from '../types';
 
 export interface Policy {
   id: string;
@@ -107,6 +107,93 @@ export interface CancellationStatus {
   confirmedEffectiveDate?: string | null;
   confirmationNumber?: string | null;
   updatedAt?: string;
+}
+
+/**
+ * Live carrier reads of a policy placed straight with a connected carrier.
+ * A policy with no such connection answers 404 (reason not_carrier_serviced);
+ * no carrier connection right now answers 503 (carrier_unavailable).
+ */
+export interface CarrierPolicyStatus {
+  carrierName: string;
+  policyNumber: string;
+  status: {
+    /** active | cancelled | cancelled_from_start | expired | future_dated | pending | unknown */
+    code: string;
+    /** Plain words: Active, Cancelled, Cancelled from the start, Expired, Starts 01/01/2027. */
+    label: string;
+  };
+  effectiveDate: string | null;
+  expirationDate: string | null;
+  cancelDate: string | null;
+  reinstatementDate: string | null;
+  checkedAt: string;
+}
+
+export interface CarrierDocument {
+  documentId: string;
+  documentType: string | null;
+  createdOn: string | null;
+}
+
+export interface CarrierDocumentList {
+  carrierName: string;
+  policyNumber: string;
+  documents: CarrierDocument[];
+  /** False while the carrier download is not available; stored copies are in documents.list(). */
+  downloadAvailable: boolean;
+  note: string | null;
+}
+
+export interface PaymentPlan {
+  planId: string | null;
+  description: string | null;
+  installments: number | null;
+  downPayment: number | null;
+  downPaymentPercent: number | null;
+  amountDue: number | null;
+}
+
+export interface PaymentPlanList {
+  carrierName: string;
+  policyNumber: string;
+  currentPlan: PaymentPlan | null;
+  availablePlans: PaymentPlan[];
+  note: string | null;
+}
+
+export interface CarrierPayment {
+  paymentId: string;
+  paidOn: string | null;
+  amount: string | null;
+  processingFee: string | null;
+  totalCharged: string | null;
+  /** Plain words: Paid, Processing, Payment failed, Refunded, Unknown. */
+  status: string;
+  method: string | null;
+}
+
+export interface CarrierPaymentList {
+  carrierName: string;
+  policyNumber: string;
+  payments: CarrierPayment[];
+}
+
+/** Letters, digits, dot, underscore, dash; never empty, never a dot pair. */
+const PAYMENT_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+
+function idSegment(id: string, what: string): string {
+  if (typeof id !== 'string' || id.trim() === '' || id === '.' || id === '..') {
+    throw new ValidationError(`${what} must be a non-empty id`);
+  }
+  return encodeURIComponent(id);
+}
+
+function paymentSegment(id: string): string {
+  if (typeof id !== 'string' || !PAYMENT_ID_RE.test(id) || id.includes('..')) {
+    throw new ValidationError('paymentId may hold letters, digits, dots, dashes and underscores only');
+  }
+  return encodeURIComponent(id);
 }
 
 export class PoliciesModule {
@@ -213,6 +300,45 @@ export class PoliciesModule {
       body: input,
       headers: { 'Idempotency-Key': opts.idempotencyKey ?? randomUUID() },
     });
+  }
+
+  /**
+   * The policy's live status at the carrier, in plain words. Only for a
+   * policy placed with a connected carrier (404 not_carrier_serviced otherwise).
+   */
+  async getCarrierStatus(policyId: string): Promise<CarrierPolicyStatus> {
+    return this.carrierRead<CarrierPolicyStatus>(policyId, 'carrier-status');
+  }
+
+  /** The documents the carrier holds for the policy (a list; see downloadAvailable). */
+  async listCarrierDocuments(policyId: string): Promise<CarrierDocumentList> {
+    return this.carrierRead<CarrierDocumentList>(policyId, 'carrier-documents');
+  }
+
+  /** The payment plan on the policy and the plans the carrier offers. */
+  async getPaymentPlans(policyId: string): Promise<PaymentPlanList> {
+    return this.carrierRead<PaymentPlanList>(policyId, 'payment-plans');
+  }
+
+  /** Payments the carrier recorded on the policy. Needs a key with a person behind it. */
+  async listCarrierPayments(policyId: string): Promise<CarrierPaymentList> {
+    return this.carrierRead<CarrierPaymentList>(policyId, 'payments');
+  }
+
+  /** The carrier's receipt PDF for one payment, as bytes. Needs a key with a person behind it. */
+  async getPaymentReceiptPdf(policyId: string, paymentId: string): Promise<Uint8Array> {
+    return this.http.requestBytes({
+      path: `/api/v1/policies/${idSegment(policyId, 'policyId')}/payments/${paymentSegment(paymentId)}/receipt`,
+      accept: 'application/pdf',
+    });
+  }
+
+  private async carrierRead<T>(policyId: string, leaf: string): Promise<T> {
+    const res = await this.http.request<{ data: T }>({
+      method: 'GET',
+      path: `/api/v1/policies/${idSegment(policyId, 'policyId')}/${leaf}`,
+    });
+    return res.data;
   }
 
   /** One cancellation request's status. */

@@ -82,7 +82,7 @@ describe('command tree', () => {
     ['workflow', ['list', 'reset', 'run', 'show', 'status']],
     ['claim', ['file', 'list', 'status']],
     ['terms', ['accept']],
-    ['policy', ['cancel', 'cancellation', 'docs', 'expiring', 'get', 'list', 'sign']],
+   ['policy', ['cancel', 'cancellation', 'carrier-documents', 'carrier-status', 'docs', 'expiring', 'get', 'list', 'payment-plans', 'payments', 'receipt', 'sign']],
     ['licensing', ['approve-fee', 'audit', 'doctor', 'licensee', 'pdb', 'receipt', 'receipts', 'renew', 'status', 'webhook']],
   ])('%s has its subcommands', (name, expected) => {
     expect(subcommands(program, name)).toEqual(expected);

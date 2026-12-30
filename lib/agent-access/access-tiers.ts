@@ -74,6 +74,9 @@ export const CLI_COMMAND_TIERS: Readonly<Record<string, AccessTier>> = Object.fr
   // Identity: a verified email before the sale
   bind: 'identity',
   pay: 'identity',
+  // Carrier payment reads: identity like the other payment reads.
+  'policy payments': 'identity',
+  'policy receipt': 'identity',
 
   // Servicing: an API key
   'auth status': 'servicing',
@@ -107,6 +110,10 @@ export const CLI_COMMAND_TIERS: Readonly<Record<string, AccessTier>> = Object.fr
   'policy cancel': 'servicing',
   'policy sign': 'servicing',
   'policy cancellation': 'servicing',
+  // Live carrier reads of a policy placed with a connected carrier.
+  'policy carrier-status': 'servicing',
+  'policy carrier-documents': 'servicing',
+  'policy payment-plans': 'servicing',
   'coi generate': 'servicing',
   'coi list': 'servicing',
   'sov upload': 'servicing',
@@ -525,6 +532,9 @@ export const API_ROUTE_TIERS: Readonly<Record<string, AccessTier>> = Object.free
   'GET /bind-requests/[id]/financing': 'identity',
   'GET /payments': 'identity',
   'POST /payments/[id]/checkout': 'identity',
+  // Carrier payment history and receipts of a carrier-serviced policy.
+  'GET /policies/[id]/payments': 'identity',
+  'GET /policies/[id]/payments/[paymentId]/receipt': 'identity',
 
   // Servicing
   'POST /api-keys': 'servicing',
@@ -634,6 +644,10 @@ export const API_ROUTE_TIERS: Readonly<Record<string, AccessTier>> = Object.free
   'GET /policies': 'servicing',
   'GET /policies/[id]': 'servicing',
   'POST /policies/[id]/cancellation': 'servicing',
+  // Live carrier reads through the carrier servicing dispatch (app/services/carrier-servicing/).
+  'GET /policies/[id]/carrier-status': 'servicing',
+  'GET /policies/[id]/carrier-documents': 'servicing',
+  'GET /policies/[id]/payment-plans': 'servicing',
   'GET /policy-cancellations/[id]': 'servicing',
   'POST /policy-cancellations/[id]/sign': 'servicing',
   'POST /quotes': 'servicing',

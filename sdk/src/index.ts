@@ -71,7 +71,14 @@ export type {
   CancellationRequestInput,
   CancellationSignInput,
   CancellationSignResult,
-  CancellationStatus
+  CancellationStatus,
+  CarrierPolicyStatus,
+  CarrierDocument,
+  CarrierDocumentList,
+  PaymentPlan,
+  PaymentPlanList,
+  CarrierPayment,
+  CarrierPaymentList
 } from './modules/policies';
 
 export { COIModule } from './modules/coi';

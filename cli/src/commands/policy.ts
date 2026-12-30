@@ -4,13 +4,15 @@
  * Manage insurance policies.
  */
 
+import { writeFileSync } from 'fs';
 import { Command } from 'commander';
 import inquirer from 'inquirer';
 import ora from 'ora';
 import type { CancellationSignInput, DeleganceClient } from '@delegance/sdk';
-import { getClient, failWith } from '../utils/client';
+import { getClient, failWith, failUsage } from '../utils/client';
 import { success, error, info, warn, table, json, header, formatDate, formatCurrency } from '../utils/output';
 import { cliInvocation } from '../utils/invocation';
+import { isJsonMode } from '../utils/envelope';
 import { coverageName } from '../utils/coverage-names';
 
 export function createPolicyCommand(): Command {
@@ -314,6 +316,116 @@ export function createPolicyCommand(): Command {
         if (r.confirmationNumber) console.log(`  Confirmed:   ${r.confirmedEffectiveDate} (confirmation ${r.confirmationNumber})`);
       } catch (err) {
         failWith('API error', err);
+      }
+    });
+
+  // Live carrier reads: only a policy placed straight with a connected carrier
+  // answers; any other policy is "not found" (reason not_carrier_serviced).
+  policy
+    .command('carrier-status <id>')
+    .description('Read the policy\'s live status at the carrier (policies placed with a connected carrier)')
+    .option('--json', 'Output as JSON')
+    .action(async (id: string, options) => {
+      const client = getClient();
+      try {
+        const s = await client.policies.getCarrierStatus(id);
+        if (options.json || isJsonMode()) return json(s);
+        console.log(`  Policy #:       ${s.policyNumber}`);
+        console.log(`  Carrier:        ${s.carrierName}`);
+        console.log(`  Status:         ${s.status.label}`);
+        if (s.effectiveDate) console.log(`  Effective:      ${formatDate(s.effectiveDate)}`);
+        if (s.expirationDate) console.log(`  Expires:        ${formatDate(s.expirationDate)}`);
+        if (s.cancelDate) console.log(`  Cancelled on:   ${formatDate(s.cancelDate)}`);
+        if (s.reinstatementDate) console.log(`  Reinstated on:  ${formatDate(s.reinstatementDate)}`);
+      } catch (err) {
+        failWith('Could not read the carrier status', err);
+      }
+    });
+
+  policy
+    .command('carrier-documents <id>')
+    .description('List the documents the carrier holds for the policy')
+    .option('--json', 'Output as JSON')
+    .action(async (id: string, options) => {
+      const client = getClient();
+      try {
+        const out = await client.policies.listCarrierDocuments(id);
+        if (options.json || isJsonMode()) return json(out);
+        if (out.documents.length === 0) {
+          info('The carrier lists no documents for this policy yet.');
+        } else {
+          table(['Document', 'Type', 'Created'], out.documents.map((d) => [d.documentId, d.documentType ?? '-', d.createdOn ? formatDate(d.createdOn) : '-']));
+        }
+        if (out.note) info(out.note);
+      } catch (err) {
+        failWith('Could not list the carrier documents', err);
+      }
+    });
+
+  policy
+    .command('payment-plans <id>')
+    .description('Show the policy\'s payment plan and the plans the carrier offers')
+    .option('--json', 'Output as JSON')
+    .action(async (id: string, options) => {
+      const client = getClient();
+      try {
+        const out = await client.policies.getPaymentPlans(id);
+        if (options.json || isJsonMode()) return json(out);
+        console.log(`  Current plan:   ${out.currentPlan?.description ?? 'Not on file'}`);
+        if (out.availablePlans.length > 0) {
+          console.log();
+          table(
+            ['Plan', 'Installments', 'Down payment'],
+            out.availablePlans.map((p) => [p.description ?? '-', p.installments === null ? '-' : String(p.installments), p.downPayment === null ? '-' : formatCurrency(p.downPayment)]),
+          );
+        }
+        if (out.note) info(out.note);
+      } catch (err) {
+        failWith('Could not read the payment plans', err);
+      }
+    });
+
+  policy
+    .command('payments <id>')
+    .description('List the payments the carrier recorded on the policy')
+    .option('--json', 'Output as JSON')
+    .action(async (id: string, options) => {
+      const client = getClient();
+      try {
+        const out = await client.policies.listCarrierPayments(id);
+        if (options.json || isJsonMode()) return json(out);
+        if (out.payments.length === 0) {
+          info('The carrier has no payments on this policy yet.');
+          return;
+        }
+        table(
+          ['Payment', 'Date', 'Amount', 'Status', 'Method'],
+          out.payments.map((p) => [p.paymentId, p.paidOn ? formatDate(p.paidOn) : '-', p.totalCharged ?? p.amount ?? '-', p.status, p.method ?? '-']),
+        );
+        info(`Download a receipt with: ${cliInvocation()} policy receipt ${id} <paymentId> --out receipt.pdf`);
+      } catch (err) {
+        failWith('Could not list the payments', err);
+      }
+    });
+
+  policy
+    .command('receipt <id> <paymentId>')
+    .description('Download the carrier\'s receipt PDF for one payment')
+    .option('-o, --out <file>', 'Where to write the PDF (default receipt-<paymentId>.pdf)')
+    .option('--json', 'Output as JSON')
+    .action(async (id: string, paymentId: string, options) => {
+      if (!/^[A-Za-z0-9._-]{1,128}$/.test(paymentId) || paymentId.includes('..')) {
+        failUsage('The payment id may hold letters, digits, dots, dashes and underscores only.', ['paymentId']);
+      }
+      const out = options.out || `receipt-${paymentId}.pdf`;
+      const client = getClient();
+      try {
+        const bytes = await client.policies.getPaymentReceiptPdf(id, paymentId);
+        writeFileSync(out, bytes);
+        if (options.json || isJsonMode()) return json({ policyId: id, paymentId, path: out, bytes: bytes.byteLength });
+        success(`Receipt saved to ${out} (${bytes.byteLength} bytes)`);
+      } catch (err) {
+        failWith('Could not download the receipt', err);
       }
     });
 
