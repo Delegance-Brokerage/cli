@@ -90,6 +90,8 @@ export type ReadinessBlockerCode =
   | 'submitter_credentials_missing'
   | 'identity_vault_missing'
   | 'producer_authorization_missing'
+  | 'billing_not_set_up'
+  | 'identity_vault_missing'
   | 'live_filing_not_open';
 
 /** POST /licensees/{id}/identity-link: when and to which masked address the link went. */
@@ -726,7 +728,7 @@ export class LicensingModule {
     return this.read<Readiness>(`${BASE}/licensees/${idSegment(id, 'licenseeId')}/readiness`);
   }
 
-  /**
+ /**
    * Email a live individual licensee the one-time link where they enter their
    * SSN last 4 and date of birth for NIPR. The answer never carries the link,
    * and this SDK never takes those values.

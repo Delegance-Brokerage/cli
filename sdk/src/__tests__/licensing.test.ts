@@ -97,7 +97,7 @@ describe('licensees', () => {
     expect(last().headers['Idempotency-Key']).toMatch(/[0-9a-f-]{36}/);
   });
 
-  it('sendIdentityLink POSTs an empty body to the identity-link route and returns where it went', async () => {
+ it('sendIdentityLink POSTs an empty body to the identity-link route and returns where it went', async () => {
     const sent = { sentAt: '2026-11-10T12:00:00Z', expiresAt: '2026-11-13T12:00:00Z', emailHint: 'p***@example.com' };
     reply = { status: 201, json: { success: true, data: sent, traceId: 't' } };
     expect(await licensing().sendIdentityLink(LICENSEE_ID)).toEqual(sent);
@@ -118,7 +118,6 @@ describe('licensees', () => {
     await licensing().sendSubmitterLink();
     expect(last().body).toEqual({});
   });
-
   it('uses a caller-supplied idempotency key', async () => {
     await licensing().createLicensee({ licenseeType: 'business', npn: '1' }, { idempotencyKey: 'my-key-1' });
     expect(last().headers['Idempotency-Key']).toBe('my-key-1');

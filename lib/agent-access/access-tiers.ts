@@ -383,6 +383,7 @@ export const HOSTED_MCP_TOOL_TIERS: Readonly<Record<string, AccessTier>> = Objec
   list_company_addresses: 'servicing',
   property_schedule: 'servicing',
   loss_history: 'servicing',
+  coverage_schedule: 'servicing',
   correct_document_extracted_field: 'servicing',
   get_coi_history: 'servicing',
   add_subsidiary: 'servicing',
